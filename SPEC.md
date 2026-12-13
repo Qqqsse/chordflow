@@ -499,6 +499,7 @@ Provide `SourceProvider` with separate capabilities:
 - `obtainAuthorizedAudio(source)`: only where user rights/platform terms permit. User-supplied original audio or linked authorized owned storage is a valid provider.
 - YouTube/other public URL **metadata + official embed** is allowed only consistent with provider policies. A YouTube URL must **not** automatically invoke `yt-dlp` or be construed as download authorization. No scraping of protected full lyrics into a shared public catalog without rights.
 - Provider adapter may support approved licensed media connectors in the future, with legal/policy review and optional flags. Do not ship an unauthorized downloading path by default.
+- **ADR-004 (accepted 2026-12-13):** owner-only personal mode. The downloader lives in the private repo `chordflow-personal`; this repo ships only a disabled-by-default, admin-only importer client. See `docs/personal-url-import.md`.
 
 ### Stages and intermediate artifacts
 
