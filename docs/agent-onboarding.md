@@ -234,7 +234,7 @@ docker compose --env-file .env.example --profile worker --profile tools config -
 
 - UI 文字使用 zh-TW；識別字、JSON key、API 路徑使用英文。
 - 不捏造 confidence。mock 輸出的 `overallConfidence` 一律為 null，契約也禁止合成草稿帶信心值。
-- 不做未授權下載，不用 yt-dlp。公開 URL 不等於分析授權。
+- 公開 repo 不做下載，不用 yt-dlp。公開 URL 不等於分析授權。個人模式的下載器只在私有 repo（ADR-004，`docs/personal-url-import.md`）。
 - 不呼叫付費 API；只有 `disabled`／`fake` 審查器。不裝 CUDA，不下載模型。
 - 不提交秘密、`.env`、音訊或有版權的歌詞。fixtures 一律是合成內容或公有領域。
   測試歌詞用自創的〈晨光小路〉等，或公有領域歌曲。
@@ -296,6 +296,7 @@ docker compose --env-file .env.example --profile worker --profile tools config -
 | `docs/api-contract.md`         | REST 路由、錯誤代碼、存取規則                             |
 | `docs/security-and-rights.md`  | 帳號、CSRF、限速、worker 憑證、內容權利                   |
 | `docs/audio-sources.md`        | 授權音訊來源設計與擁有者決定（ADR-003，已接受）           |
+| `docs/personal-url-import.md`  | 個人模式：貼 YouTube 連結匯入（ADR-004，已接受）          |
 | `docs/generation-jobs.md`      | 生成任務、租約、mock 流程、審查                           |
 | `docs/local-deployment.md`     | Docker Compose、備份、公開前檢查清單                      |
 | `docs/testing.md`              | 測試分層、Playwright、PostgreSQL 整合、跨語言 fixtures    |
