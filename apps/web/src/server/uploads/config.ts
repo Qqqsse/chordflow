@@ -15,6 +15,8 @@ export interface UploadConfig {
   maxDurationSeconds: number;
   quotaBytes: number;
   retentionDays: number;
+  /** The owner's private importer (ADR-004 personal mode), or `null` when it is off. */
+  urlImporter: { url: string; token: string } | null;
 }
 
 const MIB = 1024 * 1024;
@@ -57,6 +59,22 @@ function parseRoles(raw: string | undefined): ReadonlySet<Role> {
   return new Set(names as Role[]);
 }
 
+function parseImporter(
+  env: Readonly<Record<string, string | undefined>>,
+): UploadConfig['urlImporter'] {
+  const url = env.URL_IMPORTER_URL?.trim() ?? '';
+  const token = env.URL_IMPORTER_TOKEN?.trim() ?? '';
+  // The URL switches personal mode on; a token on its own does nothing.
+  if (url === '') return null;
+  if (!URL.canParse(url) || !['http:', 'https:'].includes(new URL(url).protocol)) {
+    throw new ConfigError('URL_IMPORTER_URL must be an http(s) URL');
+  }
+  if (token.length < 32) {
+    throw new ConfigError('URL_IMPORTER_TOKEN must be at least 32 characters');
+  }
+  return { url: new URL(url).origin, token };
+}
+
 export function readUploadConfig(env: Readonly<Record<string, string | undefined>>): UploadConfig {
   const dir = env.AUDIO_UPLOAD_DIR?.trim() ?? '';
   if (dir !== '' && !path.isAbsolute(dir)) {
@@ -73,5 +91,6 @@ export function readUploadConfig(env: Readonly<Record<string, string | undefined
     ),
     quotaBytes: positiveInt(env, 'AUDIO_USER_QUOTA_BYTES', UPLOAD_DEFAULTS.quotaBytes),
     retentionDays: positiveInt(env, 'AUDIO_RETENTION_DAYS', UPLOAD_DEFAULTS.retentionDays),
+    urlImporter: parseImporter(env),
   };
 }

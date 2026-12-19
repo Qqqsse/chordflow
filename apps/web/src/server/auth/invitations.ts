@@ -5,6 +5,7 @@ import type { Role } from '../access';
 import type { Database } from '../db/client';
 import { authUsers, invitations } from '../db/auth-schema';
 import type { Auth } from './auth';
+import { LOCAL_OWNER_ID, localOwnerNeedsPassword } from './local-owner';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './password';
 
 /*
@@ -120,6 +121,26 @@ export async function bootstrapAdmin(
   const parsed = NewAccountSchema.safeParse(account);
   if (!parsed.success)
     throw new AccountError('INVALID_INPUT', 'Name, email or password is invalid');
+  // Leaving local owner mode (ADR-005): the owner keeps their charts and gets a password.
+  if (await localOwnerNeedsPassword(db)) {
+    const ctx = await auth.$context;
+    const email = parsed.data.email.toLowerCase();
+    const taken = await ctx.internalAdapter.findUserByEmail(email);
+    if (taken && taken.user.id !== LOCAL_OWNER_ID) {
+      throw new AccountError('EMAIL_TAKEN', 'An account with this email already exists');
+    }
+    await db
+      .update(authUsers)
+      .set({ email, name: parsed.data.name, emailVerified: true })
+      .where(eq(authUsers.id, LOCAL_OWNER_ID));
+    await ctx.internalAdapter.linkAccount({
+      userId: LOCAL_OWNER_ID,
+      providerId: 'credential',
+      accountId: LOCAL_OWNER_ID,
+      password: await ctx.password.hash(parsed.data.password),
+    });
+    return { userId: LOCAL_OWNER_ID };
+  }
   const [existing] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(authUsers)

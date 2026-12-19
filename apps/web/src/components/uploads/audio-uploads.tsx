@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type SyntheticEvent } from 'react';
 import { deleteJson, getJson, putJson } from '@/lib/api/client';
 import { CURRENT_UPLOAD_DECLARATION, UPLOAD_DECLARATIONS } from '@/lib/rights-declaration';
 import { useAccount } from '../account/account-context';
+import { canDraftFrom, submitAudioDraft } from './audio-draft';
 import {
   DENIAL_MESSAGES,
   formatBytes,
@@ -12,6 +13,7 @@ import {
   uploadErrorMessage,
   uploadStatusLabel,
 } from './labels';
+import { UrlImportForm } from './url-import-form';
 
 const field = 'min-h-11 w-full rounded-md border border-border bg-surface px-3';
 const smallButton = 'min-h-9 rounded-md border border-border px-3 text-sm';
@@ -21,6 +23,8 @@ export function AudioUploads() {
   const [data, setData] = useState<AudioUploadListData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [draftStatus, setDraftStatus] = useState<string | null>(null);
+  const [draftJobId, setDraftJobId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Changing the key resets the form after a successful upload.
   const [formKey, setFormKey] = useState(0);
@@ -70,6 +74,19 @@ export function AudioUploads() {
     load();
   };
 
+  const draft = async (upload: AudioUpload) => {
+    setDraftJobId(null);
+    setDraftStatus('送出中…');
+    const jobId = await submitAudioDraft(upload).catch(() => null);
+    setDraftJobId(jobId);
+    setDraftStatus(
+      jobId === null
+        ? '無法開始產生草稿，請稍後再試。'
+        : `正在產生「${upload.title}」的和弦草稿，完成後由管理員審查。`,
+    );
+    load();
+  };
+
   const setBlocked = async (userId: string, name: string, blocked: boolean) => {
     const url = `/api/v1/audio-upload-blocks/${userId}`;
     const result = blocked ? await putJson(url, {}) : await deleteJson(url);
@@ -86,6 +103,7 @@ export function AudioUploads() {
   const blocked = new Set(blockedUsers.map((b) => b.userId));
   return (
     <div className="space-y-8">
+      {policy.urlImport !== null && <UrlImportForm onImported={load} />}
       <section aria-labelledby="upload-form-title" className="space-y-3">
         <h2 id="upload-form-title" className="text-lg font-semibold">
           上傳音訊
@@ -151,6 +169,19 @@ export function AudioUploads() {
         <h2 id="upload-list-title" className="text-lg font-semibold">
           {isAdmin ? '所有上傳的音訊' : '我上傳的音訊'}
         </h2>
+        {draftStatus !== null && (
+          <p role="status" data-testid="draft-status">
+            {draftStatus}
+            {draftJobId !== null && isAdmin && (
+              <>
+                {' '}
+                <a className="underline" href={`/admin/jobs/${draftJobId}`}>
+                  查看草稿
+                </a>
+              </>
+            )}
+          </p>
+        )}
         {items.length === 0 ? (
           <p className="text-sm text-ink-muted">還沒有上傳的音訊。</p>
         ) : (
@@ -174,6 +205,9 @@ export function AudioUploads() {
                     {upload.title}
                     {upload.artist !== null && (
                       <span className="text-ink-muted">（{upload.artist}）</span>
+                    )}
+                    {upload.importedFrom !== null && (
+                      <span className="block text-ink-muted">YouTube 匯入・僅限私人使用</span>
                     )}
                   </td>
                   {isAdmin && (
@@ -201,7 +235,17 @@ export function AudioUploads() {
                   </td>
                   <td>{formatDate(upload.uploadedAt)}</td>
                   <td>{uploadStatusLabel(upload)}</td>
-                  <td>
+                  <td className="space-x-2">
+                    {canDraftFrom(upload) && (
+                      <button
+                        type="button"
+                        className={smallButton}
+                        aria-label={`用「${upload.title}」產生和弦草稿`}
+                        onClick={() => void draft(upload)}
+                      >
+                        產生和弦草稿
+                      </button>
+                    )}
                     {upload.status === 'active' && (
                       <button
                         type="button"

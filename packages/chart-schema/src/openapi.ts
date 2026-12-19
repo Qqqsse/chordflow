@@ -53,6 +53,7 @@ import {
 } from './library';
 import {
   AUDIO_FORMATS,
+  AudioImportRequestSchema,
   AudioUploadBlockDataSchema,
   AudioUploadDataSchema,
   AudioUploadListDataSchema,
@@ -96,6 +97,7 @@ const COMPONENTS = {
   InvitationCreatedResponse: envelopeOf(InvitationCreatedDataSchema),
   InvitationAcceptRequest: InvitationAcceptRequestSchema,
   GenerationJobCreateRequest: GenerationJobCreateRequestSchema,
+  AudioImportRequest: AudioImportRequestSchema,
   GenerationJobCreatedResponse: envelopeOf(GenerationJobCreatedDataSchema),
   GenerationJobResponse: envelopeOf(GenerationJobDataSchema),
   GenerationJobListResponse: envelopeOf(GenerationJobListDataSchema),
@@ -669,6 +671,24 @@ export function buildOpenApi(): Json {
             200: okResponse('AudioUploadResponse'),
             ...WRITE_ERRORS,
             404: errorResponse('UPLOAD_NOT_FOUND'),
+          },
+        },
+      },
+      '/audio-imports': {
+        post: {
+          summary:
+            'Personal mode (ADR-004): import one YouTube video through the private importer as private audio (admin; 503 unless configured). Responds when the import is done, which can take minutes.',
+          requestBody: jsonBody('AudioImportRequest'),
+          responses: {
+            201: okResponse('AudioUploadResponse', 'Created'),
+            ...WRITE_ERRORS,
+            409: errorResponse('QUOTA_EXCEEDED (storage quota)'),
+            422: errorResponse(
+              'VALIDATION_FAILED (missing or outdated declaration), URL_NOT_SUPPORTED, SOURCE_UNAVAILABLE or SOURCE_TOO_LONG',
+            ),
+            429: errorResponse('RATE_LIMITED'),
+            502: errorResponse('IMPORT_FAILED'),
+            503: errorResponse('SERVICE_UNAVAILABLE (importer or upload storage not configured)'),
           },
         },
       },

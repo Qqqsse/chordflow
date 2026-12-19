@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr, ValidationError
 
-ProcessorMode = Literal["mock"]
+ProcessorMode = Literal["mock", "baseline"]
 
 
 class WorkerSettings(BaseModel):

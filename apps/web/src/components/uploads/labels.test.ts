@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, uploadErrorMessage, uploadStatusLabel } from './labels';
+import { formatBytes, importErrorMessage, uploadErrorMessage, uploadStatusLabel } from './labels';
 
 describe('upload labels', () => {
   it.each([
@@ -20,6 +20,13 @@ describe('upload labels', () => {
     );
     expect(uploadErrorMessage('UNSUPPORTED_AUDIO_FORMAT', null)).toContain('WAV');
     expect(uploadErrorMessage(undefined, null)).toBe('上傳失敗，請稍後再試。');
+  });
+
+  it('explains import failures and what to do about them', () => {
+    expect(importErrorMessage('URL_NOT_SUPPORTED')).toContain('單一 YouTube 影片');
+    expect(importErrorMessage('IMPORT_FAILED')).toContain('yt-dlp');
+    expect(importErrorMessage('QUOTA_EXCEEDED')).toContain('空間不足');
+    expect(importErrorMessage(undefined)).toBe('匯入失敗，請稍後再試。');
   });
 
   it('describes what happens to the audio', () => {

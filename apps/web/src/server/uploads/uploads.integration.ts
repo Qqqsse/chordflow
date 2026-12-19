@@ -2,20 +2,32 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { GenerationJobCreateRequest } from '@chordflow/chart-schema';
+import {
+  WorkerCompleteRequestSchema,
+  type GenerationJobCreateRequest,
+} from '@chordflow/chart-schema';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import completeFixture from '../../../../../fixtures/contracts/worker/complete-request.json';
 import createFixture from '../../../../../fixtures/contracts/worker/job-create-request.json';
 import { ApiProblem } from '@/lib/api/handler';
-import { CURRENT_UPLOAD_DECLARATION, UPLOAD_DECLARATIONS } from '@/lib/rights-declaration';
+import {
+  CURRENT_IMPORT_DECLARATION,
+  CURRENT_UPLOAD_DECLARATION,
+  IMPORT_DECLARATIONS,
+  UPLOAD_DECLARATIONS,
+} from '@/lib/rights-declaration';
+import { updateArrangementSettings } from '../catalog/editor';
 import { createPgCatalog } from '../catalog/pg-repository';
 import { authUsers } from '../db/auth-schema';
 import type { Database, DatabaseHandle } from '../db/client';
 import { generationJobEvents } from '../db/jobs-schema';
 import { audioRightsDeclarations, audioUploads } from '../db/uploads-schema';
 import { getJob, retryJob, submitJob } from '../jobs/service';
-import { claimJob, leasedJobSource } from '../jobs/worker-service';
+import { claimJob, completeJob, leasedJobSource } from '../jobs/worker-service';
+import * as t from '../db/schema';
 import type { UploadConfig } from './config';
+import { importFromUrl } from './import';
 import {
   canAnalyzeUpload,
   createUpload,
@@ -112,6 +124,7 @@ export function uploadsIntegrationSuite(getHandle: () => DatabaseHandle): void {
         maxDurationSeconds: 900,
         quotaBytes: 10_000,
         retentionDays: 30,
+        urlImporter: null,
       };
     });
 
@@ -365,6 +378,143 @@ export function uploadsIntegrationSuite(getHandle: () => DatabaseHandle): void {
       await withdrawUpload(db, member, config, mine.id);
       await expectProblem(leasedJobSource(db, row.id, worker, lease), 'LEASE_LOST');
       await expectProblem(obtainUploadAudio(db, config, sourceId), 'AUDIO_NOT_AVAILABLE');
+    });
+
+    it('imports a video as a private upload whose charts can never be shared', async () => {
+      const videoId = 'abcdefghij1';
+      const audio = wavBytes(1024, 21);
+      const calls: { url: string; init: RequestInit | undefined }[] = [];
+      const importer = (digest: string): typeof fetch => {
+        return (input, init) => {
+          calls.push({ url: input instanceof Request ? input.url : String(input), init });
+          return Promise.resolve(
+            new Response(audio, {
+              headers: {
+                'x-content-sha256': digest,
+                'x-source-provider': 'youtube',
+                'x-source-id': videoId,
+                'x-source-title': encodeURIComponent('匯入的歌'),
+                'x-source-artist': '',
+              },
+            }),
+          );
+        };
+      };
+      const on = { ...config, urlImporter: { url: 'http://importer.test', token: 'k'.repeat(32) } };
+      const request = {
+        url: `https://youtu.be/${videoId}`,
+        declarationVersion: CURRENT_IMPORT_DECLARATION,
+        declarationAccepted: true as const,
+      };
+      const good = importer(sha256(audio));
+
+      // Off by default, administrators only (even when members may upload), current declaration,
+      // one video: all refused before the importer hears about it.
+      await expectProblem(importFromUrl(db, admin, config, request, good), 'SERVICE_UNAVAILABLE');
+      await expectProblem(importFromUrl(db, member, on, request, good), 'FORBIDDEN');
+      await expectProblem(
+        importFromUrl(
+          db,
+          admin,
+          on,
+          { ...request, declarationVersion: 'personal-url-import-v9' },
+          good,
+        ),
+        'VALIDATION_FAILED',
+      );
+      await expectProblem(
+        importFromUrl(db, admin, on, { ...request, url: 'https://example.org/a.mp3' }, good),
+        'URL_NOT_SUPPORTED',
+      );
+      expect(calls).toEqual([]);
+      expect((await getUploadPolicy(db, member, on)).urlImport).toBeNull();
+      expect((await getUploadPolicy(db, admin, config)).urlImport).toBeNull();
+      expect((await getUploadPolicy(db, admin, on)).urlImport).toEqual({
+        declarationVersion: CURRENT_IMPORT_DECLARATION,
+      });
+
+      await expectProblem(
+        importFromUrl(db, admin, on, request, importer('0'.repeat(64))),
+        'IMPORT_FAILED',
+      );
+      expect(await tmpFiles()).toEqual([]);
+
+      const view = await importFromUrl(db, admin, on, request, good);
+      expect(view).toMatchObject({
+        title: '匯入的歌',
+        artist: null,
+        declarationVersion: CURRENT_IMPORT_DECLARATION,
+        importedFrom: { provider: 'youtube', videoId },
+      });
+      const [declaration] = await db
+        .select()
+        .from(audioRightsDeclarations)
+        .where(eq(audioRightsDeclarations.sourceId, view.sourceReferenceId));
+      expect(declaration?.textSha256).toBe(sha256(IMPORT_DECLARATIONS[CURRENT_IMPORT_DECLARATION]));
+      await expectDbError(
+        db
+          .update(audioUploads)
+          .set({ importProvider: null, importSourceId: null })
+          .where(eq(audioUploads.id, view.id)),
+        'AUDIO_UPLOAD_IMMUTABLE',
+      );
+
+      const job = sourceJob('import-job-1', view.sourceReferenceId);
+      const baseline = {
+        ...job,
+        options: { processor: 'baseline' as const, llmReview: 'disabled' as const },
+      };
+      await expectProblem(
+        submitJob(db, admin, { ...baseline, target: { ...job.target, visibility: 'public' } }),
+        'VALIDATION_FAILED',
+      );
+      const { row } = await submitJob(db, admin, {
+        ...baseline,
+        target: { ...job.target, visibility: 'private' },
+      });
+      const claimed = await claimJob(db, {
+        workerId: 'baseline-test-1',
+        workerVersion: '0.1.0',
+        processors: ['baseline'],
+        leaseSeconds: 60,
+      });
+      if (claimed?.id !== row.id) throw new Error('the import job was not claimed');
+      const fixture = WorkerCompleteRequestSchema.parse(completeFixture);
+      const done = await completeJob(db, row.id, {
+        ...fixture,
+        workerId: 'baseline-test-1',
+        leaseToken: claimed.leaseToken,
+        processor: { id: 'baseline', version: '0.1.0' },
+        draft: {
+          ...fixture.draft,
+          quality: {
+            ...fixture.draft.quality,
+            analysis: 'audio',
+            suggestions: [],
+            llm: { provider: 'disabled', calls: 0, maxCalls: 0, budgetExceeded: false },
+          },
+        },
+        artifacts: fixture.artifacts.map((entry) => ({
+          ...entry,
+          storagePath: entry.storagePath.replace(/^jobs\/[^/]+\//, `jobs/${row.id}/`),
+        })),
+      });
+
+      // Declaring redistributable rights does not help: the service and the database refuse.
+      const rights = { ...job.target.rights, lyrics: 'licensed', chart: 'licensed' } as const;
+      for (const visibility of ['shared', 'public'] as const) {
+        await expect(
+          updateArrangementSettings(db, done.arrangementId, { visibility, rights }, admin.userId),
+        ).rejects.toMatchObject({ code: 'PUBLISH_REJECTED' });
+      }
+      await expectDbError(
+        db
+          .update(t.arrangements)
+          .set({ visibility: 'public' })
+          .where(eq(t.arrangements.id, done.arrangementId)),
+        'arrangements_personal_only',
+      );
+      await withdrawUpload(db, admin, config, view.id);
     });
 
     it('cleans up after a deleted account, orphaned files and stale partial uploads', async () => {

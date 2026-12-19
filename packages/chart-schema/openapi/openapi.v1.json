@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "chordflow API",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "description": "Envelope: success `{ data, meta: { requestId, schemaVersion } }`, error `{ error: { code, message, details, requestId } }`. Hidden and missing resources both return 404."
   },
   "servers": [
@@ -2768,6 +2768,123 @@
           },
           "422": {
             "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/audio-imports": {
+      "post": {
+        "summary": "Personal mode (ADR-004): import one YouTube video through the private importer as private audio (admin; 503 unless configured). Responds when the import is done, which can take minutes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudioImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudioUploadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN or CSRF_REJECTED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not available in demo mode, or resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "QUOTA_EXCEEDED (storage quota)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_FAILED (missing or outdated declaration), URL_NOT_SUPPORTED, SOURCE_UNAVAILABLE or SOURCE_TOO_LONG",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "IMPORT_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE (importer or upload storage not configured)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6665,7 +6782,8 @@
                 "default": "mock",
                 "type": "string",
                 "enum": [
-                  "mock"
+                  "mock",
+                  "baseline"
                 ]
               },
               "llmReview": {
@@ -6869,6 +6987,30 @@
         ],
         "additionalProperties": false
       },
+      "AudioImportRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "declarationVersion": {
+            "type": "string",
+            "pattern": "^personal-url-import-v[1-9][0-9]*$"
+          },
+          "declarationAccepted": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "url",
+          "declarationVersion",
+          "declarationAccepted"
+        ],
+        "additionalProperties": false
+      },
       "GenerationJobCreatedResponse": {
         "type": "object",
         "properties": {
@@ -6935,7 +7077,8 @@
                         "default": "mock",
                         "type": "string",
                         "enum": [
-                          "mock"
+                          "mock",
+                          "baseline"
                         ]
                       },
                       "llmReview": {
@@ -7210,7 +7353,8 @@
                         "default": "mock",
                         "type": "string",
                         "enum": [
-                          "mock"
+                          "mock",
+                          "baseline"
                         ]
                       },
                       "llmReview": {
@@ -7565,7 +7709,8 @@
                           "default": "mock",
                           "type": "string",
                           "enum": [
-                            "mock"
+                            "mock",
+                            "baseline"
                           ]
                         },
                         "llmReview": {
@@ -7837,7 +7982,8 @@
                         "default": "mock",
                         "type": "string",
                         "enum": [
-                          "mock"
+                          "mock",
+                          "baseline"
                         ]
                       },
                       "llmReview": {
@@ -9153,7 +9299,8 @@
                         "default": "mock",
                         "type": "string",
                         "enum": [
-                          "mock"
+                          "mock",
+                          "baseline"
                         ]
                       },
                       "llmReview": {
@@ -9385,12 +9532,13 @@
           },
           "processors": {
             "minItems": 1,
-            "maxItems": 1,
+            "maxItems": 2,
             "type": "array",
             "items": {
               "type": "string",
               "enum": [
-                "mock"
+                "mock",
+                "baseline"
               ]
             }
           },
@@ -9525,7 +9673,8 @@
                             "default": "mock",
                             "type": "string",
                             "enum": [
-                              "mock"
+                              "mock",
+                              "baseline"
                             ]
                           },
                           "llmReview": {
@@ -11556,6 +11705,26 @@
                         "m4a"
                       ]
                     }
+                  },
+                  "urlImport": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "declarationVersion": {
+                            "type": "string",
+                            "pattern": "^personal-url-import-v[1-9][0-9]*$"
+                          }
+                        },
+                        "required": [
+                          "declarationVersion"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -11567,7 +11736,8 @@
                   "usedBytes",
                   "retentionDays",
                   "declarationVersion",
-                  "formats"
+                  "formats",
+                  "urlImport"
                 ],
                 "additionalProperties": false
               },
@@ -11621,8 +11791,41 @@
                       ]
                     },
                     "declarationVersion": {
-                      "type": "string",
-                      "pattern": "^audio-upload-v[1-9][0-9]*$"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^audio-upload-v[1-9][0-9]*$"
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^personal-url-import-v[1-9][0-9]*$"
+                        }
+                      ]
+                    },
+                    "importedFrom": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "type": "string",
+                              "const": "youtube"
+                            },
+                            "videoId": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{11}$"
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "videoId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "owner": {
                       "type": "object",
@@ -11681,6 +11884,7 @@
                     "sha256",
                     "status",
                     "declarationVersion",
+                    "importedFrom",
                     "owner",
                     "uploadedAt",
                     "expiresAt",
@@ -11803,8 +12007,41 @@
                     ]
                   },
                   "declarationVersion": {
-                    "type": "string",
-                    "pattern": "^audio-upload-v[1-9][0-9]*$"
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^audio-upload-v[1-9][0-9]*$"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^personal-url-import-v[1-9][0-9]*$"
+                      }
+                    ]
+                  },
+                  "importedFrom": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "const": "youtube"
+                          },
+                          "videoId": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{11}$"
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "videoId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "owner": {
                     "type": "object",
@@ -11863,6 +12100,7 @@
                   "sha256",
                   "status",
                   "declarationVersion",
+                  "importedFrom",
                   "owner",
                   "uploadedAt",
                   "expiresAt",

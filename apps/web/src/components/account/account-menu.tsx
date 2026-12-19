@@ -25,18 +25,22 @@ export function AccountMenu() {
           管理
         </a>
       )}
-      <span className="text-ink-muted" data-testid="account-name">
-        {account.user.name}
-      </span>
-      <button
-        type="button"
-        className="text-ink-muted underline-offset-4 hover:text-ink hover:underline"
-        onClick={() => {
-          void account.signOut();
-        }}
-      >
-        登出
-      </button>
+      {!account.localOwner && (
+        <>
+          <span className="text-ink-muted" data-testid="account-name">
+            {account.user.name}
+          </span>
+          <button
+            type="button"
+            className="text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+            onClick={() => {
+              void account.signOut();
+            }}
+          >
+            登出
+          </button>
+        </>
+      )}
     </span>
   );
 }
