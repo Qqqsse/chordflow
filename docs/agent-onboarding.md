@@ -23,22 +23,22 @@ chordflow 是給吉他自彈自唱用的和弦譜工具，介面預設繁體中�
 - 看譜：移調、移調夾（兩種模式）、羅馬級數／Nashville、指法圖、自動捲動與分頁、離線 PWA。
 - 曲庫：作品／錄音／編曲分開，修訂不可變，交易式發布，依素材分別記錄權利。
 - 邀請制帳號。
-- 非同步的 AI 和弦譜生成管線。目前是 CPU mock，GPU 推論留到 M8。
+- 非同步的 AI 和弦譜生成管線：CPU mock，以及從 WAV 辨識和弦的 `baseline`（numpy）；學習式模型留到 M8-3 之後。
 
 ## 2. Milestone 狀態
 
-| Milestone                       | 狀態                                                          | 主要文件                                              |
-| ------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------- |
-| M0 基礎建設                     | ✅ 完成                                                       | `README.md`、`docs/local-deployment.md`               |
-| M1 Chart schema 與領域模型      | ✅ 完成、**已凍結**（擁有者已確認）                           | `docs/schema-decisions.md`                            |
-| M2 樂理                         | ✅ 完成                                                       | `docs/music-theory.md`                                |
-| M3 ChordPro 匯入／匯出          | ✅ 完成                                                       | `docs/chordpro.md`                                    |
-| M4 看譜器                       | ✅ 完成                                                       | `docs/viewer.md`（含 ADR-001，已接受）                |
-| M5 指法圖／播放模式／PWA        | ✅ 完成                                                       | `docs/offline-and-voicings.md`                        |
-| M6 PostgreSQL／搜尋／帳號／修訂 | ✅ 完成（含收藏、最近開啟、看譜設定、CSP）                    | `docs/api-contract.md`、`docs/security-and-rights.md` |
-| M7 生成任務與 CPU mock worker   | ✅ 完成                                                       | `docs/generation-jobs.md`                             |
-| M8 本機 GPU 推論                | 🔶 M8-1 音訊上傳、M8-2 worker 取得音訊完成；M8-3（GPU）未開始 | `docs/audio-sources.md`、SPEC §11、§16                |
-| M9 審查與發布改進               | 🔶 部分完成：審查差異比對、權利稽核紀錄、和弦／段落編輯器     | `docs/generation-jobs.md`、SPEC §16                   |
+| Milestone                       | 狀態                                                                | 主要文件                                              |
+| ------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
+| M0 基礎建設                     | ✅ 完成                                                             | `README.md`、`docs/local-deployment.md`               |
+| M1 Chart schema 與領域模型      | ✅ 完成、**已凍結**（擁有者已確認）                                 | `docs/schema-decisions.md`                            |
+| M2 樂理                         | ✅ 完成                                                             | `docs/music-theory.md`                                |
+| M3 ChordPro 匯入／匯出          | ✅ 完成                                                             | `docs/chordpro.md`                                    |
+| M4 看譜器                       | ✅ 完成                                                             | `docs/viewer.md`（含 ADR-001，已接受）                |
+| M5 指法圖／播放模式／PWA        | ✅ 完成                                                             | `docs/offline-and-voicings.md`                        |
+| M6 PostgreSQL／搜尋／帳號／修訂 | ✅ 完成（含收藏、最近開啟、看譜設定、CSP）                          | `docs/api-contract.md`、`docs/security-and-rights.md` |
+| M7 生成任務與 CPU mock worker   | ✅ 完成                                                             | `docs/generation-jobs.md`                             |
+| M8 本機 GPU 推論                | 🔶 M8-1 音訊上傳、M8-2 worker 取得音訊完成；M8-3 基準已接上生成任務 | `docs/audio-sources.md`、SPEC §11、§16                |
+| M9 審查與發布改進               | 🔶 部分完成：審查差異比對、權利稽核紀錄、和弦／段落編輯器           | `docs/generation-jobs.md`、SPEC §16                   |
 
 **CI**：PR #7 合併後的 `main`（`32f7861`）四個 job 全部通過：web、worker、compose、security。
 
