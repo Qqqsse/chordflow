@@ -137,14 +137,13 @@
 
 ## 驗證結果（2026-12-19，個人模式階段 2，Windows 本機）
 
-- format、lint、typecheck、licenses、compose config 通過；Vitest 842（含 PostgreSQL 整合）、pytest 128、Playwright 59 全過。
+- format、lint、typecheck、licenses、secrets、compose config 通過；Vitest 842（含 PostgreSQL 整合）、pytest 128、Playwright 59 全過。
 - CI（手動 workflow_dispatch，`990f744`）：success。新 repo 的 push／PR 事件仍不觸發 CI，所以 PR #1～#3 被分支保護擋住。
 - `pnpm build`：第一次因 Next.js 的安全公告檢查失敗，重跑通過。`pnpm audit --prod` 有 11 項（1 critical 在開發用的 vite，
   其餘 moderate；Next.js 16.4.3 需升到 16.4.5）。**尚未升級。**
 - 用 `chordflow-personal/start.ps1` 實際啟動 Docker Compose：web、db、匯入器、`baseline` worker 都正常，web 能以金鑰呼叫匯入器。
   過程中修正 web 映像漏掉 `public/`（`sw.js` 與圖示 404，Docker 下離線功能無效）。
-- **未做**：真實 YouTube 連結；在 Compose 環境登入後的完整流程（帳號由擁有者自行建立；同一流程在 e2e 以合成音訊通過）；
-  本機 gitleaks（CI 的同一檢查已通過 `990f744`）。
+- **未做**：真實 YouTube 連結；在 Compose 環境登入後的完整流程（帳號由擁有者自行建立；同一流程在 e2e 以合成音訊通過）。
 
 ## 驗證結果（2026-11-18，M8-3 GPU 環境）
 
