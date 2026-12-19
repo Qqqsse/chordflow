@@ -72,7 +72,8 @@ docker compose --profile worker up -d worker
 ### 個人模式（擁有者自用）
 
 擁有者的私有 repo 有一鍵啟動腳本與 Compose 疊加檔，會一起啟動匯入器與 `baseline` worker，見
-`docs/personal-url-import.md`。啟動後一樣開 `http://localhost:3000`。
+`docs/personal-url-import.md`。啟動後一樣開 `http://localhost:3000`，不需要登入
+（ADR-005）；**要讓其他裝置連線前，先設 `LOCAL_OWNER_MODE=false`**。
 
 ## 主機說明
 

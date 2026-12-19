@@ -71,3 +71,19 @@ Next.js App Router 會把 hydration 資料寫成 inline script，而 SSG 頁面�
 即使注入成功也無法把資料送到外部網域（以 `fetch`／XHR 而言）。若日後頁面全部改為動態渲染，可改用 nonce 並移除 `'unsafe-inline'`。
 
 - 秘密只從環境變數注入；`.env` 不進版控；CI 以 gitleaks 掃描歷史。
+
+### ADR-005（已接受，擁有者 2026-12-19）：單人本機使用可以免登入
+
+SPEC §12 要求登入。擁有者目前只有自己在同一台電腦上使用，因此加入預設關閉的 `LOCAL_OWNER_MODE=true`：
+送到本機位址的請求直接視為擁有者（管理員）。私有 repo 的 `compose.personal.yaml` 會開啟它；公開 repo 的
+`compose.yaml` 不含這個設定，維持必須登入。
+
+- **代價**：能使用這台電腦的人或程式都等於管理員，可以看、改、刪所有譜與音訊。
+- **只限本機**：`APP_BASE_URL` 不是 `localhost`／`127.0.0.1`／`[::1]`，或 `TRUST_PROXY=true` 時，登入相關請求直接出錯，
+  不會默默放行。Compose 的 port 也只綁 `127.0.0.1`。
+- **每個請求都檢查**：`Host`（與 `X-Forwarded-Host`）必須等於 `APP_BASE_URL` 的主機，擋下 DNS rebinding 與代理；
+  其他網站以子資源方式載入時視為未登入；寫入仍需同源 `Origin`。
+- **改回登入**：設 `LOCAL_OWNER_MODE=false` 後執行 `admin:create`，原本的擁有者帳號會加上 email 與密碼，譜都保留。
+  開放給手機、區網、Tailscale 或其他人之前必須先這樣做。
+- 實作：`apps/web/src/server/auth/local-owner.ts`；測試：`local-owner.test.ts`、`auth.integration.ts`、
+  `e2e-db/local-owner.spec.ts`。

@@ -25,6 +25,10 @@ export const E2E_WORKER_TOKEN = 'e2e-only-worker-token-not-for-production-012345
 const importerPort = port + 2;
 const importerToken = 'e2e-only-importer-token-not-for-production-0123456789';
 
+/** Same database without sign-in (ADR-005 local owner mode). */
+const ownerBaseURL = `http://127.0.0.1:${port + 3}`;
+export const E2E_OWNER_URL = ownerBaseURL;
+
 const dbEnv = {
   CHORDFLOW_DATA_MODE: 'database',
   DATABASE_URL: testDatabaseUrl ?? '',
@@ -90,6 +94,14 @@ export default defineConfig({
             reuseExistingServer: false,
             env: dbEnv,
             timeout: 120_000,
+          },
+          {
+            // Starts after the server above has reset the database.
+            command: `pnpm --filter @chordflow/web exec next start -p ${port + 3} -H 127.0.0.1`,
+            url: `${ownerBaseURL}/api/v1/ready`,
+            reuseExistingServer: false,
+            env: { ...dbEnv, APP_BASE_URL: ownerBaseURL, LOCAL_OWNER_MODE: 'true' },
+            timeout: 60_000,
           },
         ]
       : []),

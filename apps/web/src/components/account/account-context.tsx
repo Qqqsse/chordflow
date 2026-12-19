@@ -16,6 +16,8 @@ export interface AccountState {
   /** False in demo mode (no account endpoints). */
   accountsEnabled: boolean;
   user: AccountUser | null;
+  /** Single-person installation without sign-in (ADR-005): there is nothing to sign out of. */
+  localOwner: boolean;
   /** IndexedDB namespace for offline charts: per account, or the guest namespace. */
   offlineNamespace: string;
   signOut: () => Promise<void>;
@@ -27,15 +29,23 @@ const AccountContext = createContext<AccountState | null>(null);
 
 type SessionState = Omit<AccountState, 'signOut' | 'refresh' | 'offlineNamespace'>;
 
+const SIGNED_OUT: SessionState = {
+  status: 'ready',
+  accountsEnabled: false,
+  user: null,
+  localOwner: false,
+};
+
 async function loadSession(): Promise<SessionState> {
   try {
     const response = await fetch('/api/auth/get-session', {
       credentials: 'same-origin',
       cache: 'no-store',
     });
-    if (response.status === 404) return { status: 'ready', accountsEnabled: false, user: null };
+    if (response.status === 404) return SIGNED_OUT;
     const body = (await response.json().catch(() => null)) as {
       user?: { id: string; name: string; role?: string };
+      localOwner?: boolean;
     } | null;
     const user = body?.user
       ? {
@@ -44,9 +54,14 @@ async function loadSession(): Promise<SessionState> {
           role: body.user.role === 'admin' ? ('admin' as const) : ('member' as const),
         }
       : null;
-    return { status: 'ready', accountsEnabled: true, user };
+    return {
+      status: 'ready',
+      accountsEnabled: true,
+      user,
+      localOwner: body?.localOwner === true,
+    };
   } catch {
-    return { status: 'ready', accountsEnabled: false, user: null };
+    return SIGNED_OUT;
   }
 }
 
@@ -60,13 +75,7 @@ export function namespaceFor(user: AccountUser | null): string {
  */
 export function AccountProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const [state, setState] = useState<
-    Omit<AccountState, 'signOut' | 'refresh' | 'offlineNamespace'>
-  >({
-    status: 'loading',
-    accountsEnabled: false,
-    user: null,
-  });
+  const [state, setState] = useState<SessionState>({ ...SIGNED_OUT, status: 'loading' });
 
   const refresh = useCallback(async () => {
     setState(await loadSession());

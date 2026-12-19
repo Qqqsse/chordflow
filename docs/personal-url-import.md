@@ -119,7 +119,8 @@ web（Next.js，公開 repo）── POST /v1/imports（Bearer 金鑰）──�
 - migration 0008：`audio_uploads.import_provider`／`import_source_id`（不可修改，供階段 3 嵌入播放）；
   `arrangements.personal_only` 與條件約束，個人匯入產生的編曲只能是 `private`，即使改了權利聲明也不行。
   審查頁的「發布」只代表擁有者確認完成，譜仍只有自己（與管理員）看得到。
-- `/uploads`：設定了匯入器的管理員會看到「貼上 YouTube 連結」，匯入後自動送出 `baseline` 任務
+- 首頁與 `/uploads`：設定了匯入器的管理員會看到「貼上 YouTube 連結」（個人模式免登入，ADR-005）；在搜尋框貼上曲庫沒有的
+  YouTube 連結，也會出現帶入網址的匯入按鈕，匯入後自動送出 `baseline` 任務
   （`docs/chord-recognition.md`）；WAV 上傳也有「產生和弦草稿」按鈕。
 - 測試不連網：e2e 使用合成音訊的假匯入器（`apps/web/e2e-db/fake-importer.mjs`）。
 

@@ -12,11 +12,18 @@ import { importErrorMessage } from './labels';
  * owner's private importer and queue a private chord draft. Only rendered when
  * the server says an importer is configured for this administrator.
  */
-export function UrlImportForm({ onImported }: { onImported: () => void }) {
+export function UrlImportForm({
+  onImported,
+  initialUrl = '',
+}: {
+  onImported?: () => void;
+  initialUrl?: string;
+}) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const prefill = formKey === 0 ? initialUrl : '';
 
   const submit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -45,7 +52,7 @@ export function UrlImportForm({ onImported }: { onImported: () => void }) {
         ? `已匯入「${upload.title}」，但無法開始產生草稿；請在下方清單按「產生和弦草稿」再試一次。`
         : `已匯入「${upload.title}」，正在產生和弦草稿。`,
     );
-    onImported();
+    onImported?.();
   };
 
   return (
@@ -69,6 +76,7 @@ export function UrlImportForm({ onImported }: { onImported: () => void }) {
             name="url"
             required
             maxLength={2048}
+            defaultValue={prefill}
             placeholder="https://www.youtube.com/watch?v=…"
             className="min-h-11 w-full rounded-md border border-border bg-surface px-3"
           />
