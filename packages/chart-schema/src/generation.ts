@@ -21,9 +21,12 @@ import {
  * the shared fixtures in fixtures/contracts/worker/.
  */
 
-/** Bumped on any change to the worker-facing schemas; the worker refuses other majors. */
-/** 1.1.0: `GET /worker/jobs/{id}/audio` (authorized audio download). Additive. */
-export const GENERATION_CONTRACT_VERSION = '1.1.0';
+/**
+ * Bumped on any change to the worker-facing schemas; the worker refuses other majors.
+ * 1.1.0: `GET /worker/jobs/{id}/audio` (authorized audio download).
+ * 1.2.0: `baseline` processor (chord recognition from audio). Both additive.
+ */
+export const GENERATION_CONTRACT_VERSION = '1.2.0';
 
 /**
  * Headers of `GET /worker/jobs/{id}/audio`. The worker proves its lease in the
@@ -66,12 +69,16 @@ export const GenerationInputSchema = z.discriminatedUnion('kind', [
 ]);
 export type GenerationInput = z.infer<typeof GenerationInputSchema>;
 
-export const PROCESSOR_MODES = ['mock'] as const;
+export const PROCESSOR_MODES = ['mock', 'baseline'] as const;
 export type ProcessorMode = (typeof PROCESSOR_MODES)[number];
 export const LLM_REVIEW_PROVIDERS = ['disabled', 'fake'] as const;
 
 export const GenerationOptionsSchema = z.strictObject({
-  /** `mock` is the CPU synthetic processor chain; GPU adapters arrive in M8. */
+  /**
+   * `mock`: CPU synthetic chain (reference lyrics, no audio evidence).
+   * `baseline`: chord recognition from authorized audio without deep learning; needs a
+   * `source_reference` input. Learned models arrive later in M8.
+   */
   processor: z.enum(PROCESSOR_MODES).default('mock'),
   /** Optional structured reviewer. Paid providers are not available in v1. */
   llmReview: z.enum(LLM_REVIEW_PROVIDERS).default('disabled'),

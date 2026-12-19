@@ -6,16 +6,19 @@ import hashlib
 import io
 import json
 import logging
+import sys
 import threading
 import wave
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from chordflow_worker.client import WorkerApiClient
 from chordflow_worker.config import load_settings
+from chordflow_worker.evaluate import RATE, synth_progression
 from chordflow_worker.runner import Worker
 
 REPO = Path(__file__).resolve().parents[3]
@@ -34,6 +37,7 @@ class FakeCoordinator:
         self.heartbeats = 0
         # Audio served by GET /worker/jobs/{id}/audio; None answers AUDIO_NOT_AVAILABLE.
         self.audio: bytes | None = None
+        self.audio_format = "wav"
         self.audio_digest: str | None = None  # overrides the real digest when set
         self.audio_max_seconds = 900
         self.audio_status = 200
@@ -53,7 +57,7 @@ class FakeCoordinator:
         return 200, {
             "content-type": "application/octet-stream",
             "x-content-sha256": digest,
-            "x-audio-format": "wav",
+            "x-audio-format": self.audio_format,
             "x-audio-max-duration-seconds": str(self.audio_max_seconds),
         }, self.audio
 
@@ -118,9 +122,16 @@ def coordinator() -> Iterator[tuple[FakeCoordinator, str]]:
     server.shutdown()
 
 
-def make_worker(url: str, tmp_path: Path, token: str = TOKEN) -> Worker:
+def make_worker(
+    url: str, tmp_path: Path, token: str = TOKEN, processor: str = "mock"
+) -> Worker:
     settings = load_settings(
-        {"WORKER_API_BASE_URL": url, "WORKER_TOKEN": token, "WORKER_ARTIFACT_DIR": str(tmp_path)}
+        {
+            "WORKER_API_BASE_URL": url,
+            "WORKER_TOKEN": token,
+            "WORKER_ARTIFACT_DIR": str(tmp_path),
+            "WORKER_PROCESSOR_MODE": processor,
+        }
     )
     return Worker(settings, WorkerApiClient(url, settings.token, timeout=5), sleep=lambda _: None)
 
@@ -266,3 +277,75 @@ def test_wrong_token_is_not_retried_forever(coordinator: tuple[FakeCoordinator, 
 def test_unreachable_api_gives_up_in_drain_mode(tmp_path: Path) -> None:
     worker = make_worker("http://127.0.0.1:9", tmp_path)
     assert worker.run(mode="drain") == 0
+
+
+BASELINE_JOB = {**SOURCE_JOB, "options": {"processor": "baseline", "llmReview": "disabled"}}
+
+
+def wav_of(samples: np.ndarray, rate: int) -> bytes:
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as writer:
+        writer.setnchannels(1)
+        writer.setsampwidth(2)
+        writer.setframerate(rate)
+        writer.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
+    return buffer.getvalue()
+
+
+def test_baseline_turns_audio_into_a_chord_draft(
+    coordinator: tuple[FakeCoordinator, str], tmp_path: Path
+) -> None:
+    fake, url = coordinator
+    fake.jobs.append(BASELINE_JOB)
+    samples, _ = synth_progression([("C", 2), ("G", 2), ("Am", 2), ("F", 2), ("C", 2)])
+    fake.audio = wav_of(samples, RATE)
+    make_worker(url, tmp_path, processor="baseline").run(mode="once")
+    assert next(b for p, b in fake.calls if p.endswith("/claim"))["processors"] == ["baseline"]
+    path, body = fake.calls[-1]
+    assert path.endswith("/complete")
+    assert body["processor"]["id"] == "baseline"
+    quality = body["draft"]["quality"]
+    assert quality["analysis"] == "audio"
+    assert quality["overallConfidence"] is None
+    document = body["draft"]["document"]
+    assert document["concertKey"] is None
+    symbols = [c["symbol"] for s in document["sections"] for n in s["lines"] for c in n["chords"]]
+    assert symbols == ["C", "G", "Am", "F", "C"]
+    # Only derived data is stored, never the audio itself.
+    assert {p.name for p in tmp_path.rglob("*") if p.is_file()} == {
+        "source_metadata.json",
+        "chord_timeline.json",
+        "fusion_draft.json",
+    }
+
+
+def test_baseline_reports_silence_instead_of_inventing_chords(
+    coordinator: tuple[FakeCoordinator, str], tmp_path: Path
+) -> None:
+    fake, url = coordinator
+    fake.jobs.append(BASELINE_JOB)
+    fake.audio = synthetic_wav(2)
+    make_worker(url, tmp_path, processor="baseline").run(mode="once")
+    assert last_failure(fake)["code"] == "AUDIO_INVALID"
+
+
+def test_baseline_only_decodes_wav(
+    coordinator: tuple[FakeCoordinator, str], tmp_path: Path
+) -> None:
+    fake, url = coordinator
+    fake.jobs.append(BASELINE_JOB)
+    fake.audio = b"ID3" + bytes(64)
+    fake.audio_format = "mp3"
+    make_worker(url, tmp_path, processor="baseline").run(mode="once")
+    failure = last_failure(fake)
+    assert (failure["code"], failure["retryable"]) == ("SOURCE_UNSUPPORTED", False)
+
+
+def test_baseline_without_numpy_is_a_typed_failure(
+    coordinator: tuple[FakeCoordinator, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake, url = coordinator
+    fake.jobs.append(BASELINE_JOB)
+    monkeypatch.setitem(sys.modules, "chordflow_worker.baseline_pipeline", None)
+    make_worker(url, tmp_path, processor="baseline").run(mode="once")
+    assert last_failure(fake)["code"] == "MODEL_UNAVAILABLE"

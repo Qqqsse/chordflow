@@ -43,6 +43,31 @@ export function uploadErrorMessage(code: string | undefined, maxBytes: number | 
   }
 }
 
+export function importErrorMessage(code: string | undefined): string {
+  switch (code) {
+    case 'URL_NOT_SUPPORTED':
+      return '請貼上單一 YouTube 影片的網址（不接受播放清單、頻道或其他網站）。';
+    case 'SOURCE_TOO_LONG':
+      return '影片太長，超過長度上限。';
+    case 'SOURCE_UNAVAILABLE':
+      return '這部影片是私人、直播、需要登入或有地區限制，無法匯入。';
+    case 'IMPORT_FAILED':
+      return '下載或轉檔失敗。請稍後再試；如果一直失敗，可能要更新匯入器的 yt-dlp。';
+    case 'PAYLOAD_TOO_LARGE':
+      return '轉換後的音訊超過單檔上限。';
+    case 'VALIDATION_FAILED':
+      return '請貼上網址並勾選聲明；如果聲明內容剛更新，請重新整理頁面再試。';
+    case 'RATE_LIMITED':
+      return '匯入太頻繁，請稍後再試。';
+    case 'SERVICE_UNAVAILABLE':
+      return '匯入器沒有啟動或設定不正確，請確認 url-importer 服務正在執行。';
+    case 'QUOTA_EXCEEDED':
+      return uploadErrorMessage(code, null);
+    default:
+      return '匯入失敗，請稍後再試。';
+  }
+}
+
 export function uploadStatusLabel(upload: Pick<AudioUpload, 'status' | 'expiresAt'>): string {
   if (upload.status === 'withdrawn') return '已刪除';
   if (upload.status === 'expired') return '已過保存期限，已刪除';

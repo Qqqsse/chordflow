@@ -52,13 +52,28 @@ function assertVisibilityAllowed(
   }
 }
 
+/** Personal-mode imports (ADR-004) stay private; the database enforces it as well. */
+function assertPersonalStaysPrivate(
+  personalOnly: boolean,
+  visibility: z.infer<typeof VisibilitySchema>,
+) {
+  if (personalOnly && visibility !== 'private') {
+    throw new EditorError(
+      'PUBLISH_REJECTED',
+      'charts made from a personal import can only be private',
+    );
+  }
+}
+
 export async function createArrangement(
   db: Database,
   input: NewArrangement,
   ownerUserId: string,
-  audit: { details?: Record<string, string> } = {},
+  options: { details?: Record<string, string>; personalOnly?: boolean } = {},
 ): Promise<{ workId: string; arrangementId: string }> {
+  const personalOnly = options.personalOnly ?? false;
   assertVisibilityAllowed(input.visibility, input.rights);
+  assertPersonalStaysPrivate(personalOnly, input.visibility);
   return db.transaction(async (tx) => {
     let workId: string;
     if ('id' in input.work) {
@@ -105,6 +120,7 @@ export async function createArrangement(
       rightsAudio: input.rights.audio,
       rightsAttribution: input.rights.attribution,
       rightsNotes: input.rights.notes,
+      personalOnly,
     });
     const after = await rightsSnapshot(tx, arrangementId);
     if (after !== null) {
@@ -114,7 +130,7 @@ export async function createArrangement(
         action: 'created',
         before: null,
         after,
-        ...(audit.details === undefined ? {} : { details: audit.details }),
+        ...(options.details === undefined ? {} : { details: options.details }),
       });
     }
     return { workId, arrangementId };
@@ -133,11 +149,12 @@ export async function updateArrangementSettings(
   assertVisibilityAllowed(input.visibility, input.rights);
   await db.transaction(async (tx) => {
     const [locked] = await tx
-      .select({ id: t.arrangements.id })
+      .select({ id: t.arrangements.id, personalOnly: t.arrangements.personalOnly })
       .from(t.arrangements)
       .where(eq(t.arrangements.id, arrangementId))
       .for('update');
     if (!locked) throw new EditorError('NOT_FOUND', 'Arrangement was not found');
+    assertPersonalStaysPrivate(locked.personalOnly, input.visibility);
     const before = await rightsSnapshot(tx, arrangementId);
     await tx
       .update(t.arrangements)

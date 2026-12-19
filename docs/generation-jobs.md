@@ -72,6 +72,9 @@ created → validated → queued → leased → running → draft_ready → need
   （`replayed: true`），不會產生第二份修訂；不同內容回 `409`。驗證失敗時任務直接 `failed_terminal`
   （`ARTIFACT_VALIDATION_FAILED`），回 `422` 並附上 issues，不會留下任何修訂。
 
+處理器有兩種：`mock`（下述，合成輸出）與 `baseline`（從授權音訊辨識和弦，見 `docs/chord-recognition.md`）。
+worker 只領取自己支援的處理器的任務（`WORKER_PROCESSOR_MODE`）。
+
 ## CPU mock 處理流程（`services/ai-worker`）
 
 八個階段依序執行，每個階段開始時送一次 heartbeat：

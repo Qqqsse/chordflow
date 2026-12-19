@@ -20,6 +20,7 @@ import { ApiProblem } from '@/lib/api/handler';
 import { EditorError, createArrangement, createRevision } from '../catalog/editor';
 import type { Database } from '../db/client';
 import { generationArtifacts, generationJobs } from '../db/jobs-schema';
+import { isPersonalImport } from '../uploads/service';
 import { sanitizeWorkerMessage, sha256Of } from './canonical';
 import { loadJob, lockJob, releaseLease, touchWorker, transition } from './store';
 import type { JobRow } from './views';
@@ -204,6 +205,7 @@ export async function heartbeatJob(
 /** What each processor can honestly claim as evidence; the mock chain never hears audio. */
 const ANALYSIS_BY_PROCESSOR: Record<ProcessorMode, QualityReport['analysis']> = {
   mock: 'synthetic_mock',
+  baseline: 'audio',
 };
 
 /** Contract checks a completion must pass before anything is stored. */
@@ -308,6 +310,9 @@ export async function completeJob(
     try {
       created = await createArrangement(tx, row.request.target, row.createdBy, {
         details: { via: 'generation_job', jobId },
+        personalOnly:
+          row.request.input.kind === 'source_reference' &&
+          (await isPersonalImport(tx, row.request.input.sourceReferenceId)),
       });
     } catch (error) {
       if (!(error instanceof EditorError)) throw error;

@@ -21,6 +21,10 @@ export const E2E_ADMIN = {
 /** Worker API credential for the database-mode server and the spawned Python worker (test only). */
 export const E2E_WORKER_TOKEN = 'e2e-only-worker-token-not-for-production-0123456789';
 
+/** Personal-mode import (ADR-004) against a fake importer that synthesizes its audio. */
+const importerPort = port + 2;
+const importerToken = 'e2e-only-importer-token-not-for-production-0123456789';
+
 const dbEnv = {
   CHORDFLOW_DATA_MODE: 'database',
   DATABASE_URL: testDatabaseUrl ?? '',
@@ -35,6 +39,8 @@ const dbEnv = {
   AUTH_SIGN_IN_PER_MINUTE: '100',
   // Synthetic test audio only; outside the repository.
   AUDIO_UPLOAD_DIR: path.join(tmpdir(), 'chordflow-e2e-uploads'),
+  URL_IMPORTER_URL: `http://127.0.0.1:${importerPort}`,
+  URL_IMPORTER_TOKEN: importerToken,
 };
 
 export default defineConfig({
@@ -71,6 +77,13 @@ export default defineConfig({
     },
     ...(testDatabaseUrl
       ? [
+          {
+            command: 'node apps/web/e2e-db/fake-importer.mjs',
+            url: `http://127.0.0.1:${importerPort}/healthz`,
+            reuseExistingServer: false,
+            env: { FAKE_IMPORTER_PORT: String(importerPort), URL_IMPORTER_TOKEN: importerToken },
+            timeout: 30_000,
+          },
           {
             command: `pnpm --filter @chordflow/web db:reset-test && pnpm --filter @chordflow/web admin:create && pnpm --filter @chordflow/web exec next start -p ${dbPort} -H 127.0.0.1`,
             url: `${dbBaseURL}/api/v1/ready`,

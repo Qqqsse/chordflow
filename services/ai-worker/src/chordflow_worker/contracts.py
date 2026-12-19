@@ -78,7 +78,7 @@ PIPELINE_STAGES: tuple[PipelineStage, ...] = (
     "llm_reviewer",
     "draft_producer",
 )
-ProcessorMode = Literal["mock"]
+ProcessorMode = Literal["mock", "baseline"]
 LlmProvider = Literal["disabled", "fake"]
 ArtifactKind = Literal[
     "source_metadata",
@@ -152,7 +152,7 @@ class ClaimedJob(Strict):
 class WorkerClaimRequest(Strict):
     workerId: WorkerId
     workerVersion: ProcessorVersion
-    processors: list[ProcessorMode] = Field(min_length=1, max_length=1)
+    processors: list[ProcessorMode] = Field(min_length=1, max_length=2)
     leaseSeconds: int = Field(default=60, ge=10, le=600)
 
 

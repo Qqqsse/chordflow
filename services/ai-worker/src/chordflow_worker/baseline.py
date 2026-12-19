@@ -18,6 +18,7 @@ from numpy.typing import NDArray
 
 PITCH_CLASSES = ("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
 NO_CHORD = "N"
+FRAMES_PER_BLOCK = 512
 #: "N" first, then the 12 major and the 12 minor triads.
 LABELS: tuple[str, ...] = (NO_CHORD, *PITCH_CLASSES, *(f"{pc}m" for pc in PITCH_CLASSES))
 
@@ -64,20 +65,24 @@ def chromagram(
     hop = max(1, int(round(config.hop_seconds * rate)))
     padded = np.pad(samples.astype(np.float64), (n_fft // 2, n_fft // 2))
     count = 1 + max(0, (len(padded) - n_fft) // hop)
-    index = np.arange(n_fft)[None, :] + hop * np.arange(count)[:, None]
-    frames = padded[index]
-    loudness = 20 * np.log10(np.sqrt(np.mean(frames**2, axis=1)) + 1e-12)
-    spectrum = np.abs(np.fft.rfft(frames * np.hanning(n_fft), axis=1))
     freqs = np.fft.rfftfreq(n_fft, 1 / rate)
     keep = (freqs >= config.fmin) & (freqs <= config.fmax)
     pitch_class = np.round(12 * np.log2(freqs[keep] / 440.0) + 69).astype(int) % 12
-    compressed = np.log1p(100 * spectrum[:, keep])
-    # Remove the broadband floor (noise, room) so only tonal peaks fold into chroma;
-    # otherwise the many high-frequency bins of noise flatten every pitch class.
-    compressed = np.maximum(compressed - np.median(compressed, axis=1, keepdims=True), 0.0)
+    window = np.hanning(n_fft)
     chroma = np.zeros((count, 12))
-    for pc in range(12):
-        chroma[:, pc] = compressed[:, pitch_class == pc].sum(axis=1)
+    loudness = np.zeros(count)
+    # In blocks: a 15 minute song has ~10,000 frames, too many to hold at once.
+    for first in range(0, count, FRAMES_PER_BLOCK):
+        block = np.arange(first, min(first + FRAMES_PER_BLOCK, count))
+        frames = padded[np.arange(n_fft)[None, :] + hop * block[:, None]]
+        loudness[block] = 20 * np.log10(np.sqrt(np.mean(frames**2, axis=1)) + 1e-12)
+        spectrum = np.abs(np.fft.rfft(frames * window, axis=1))
+        compressed = np.log1p(100 * spectrum[:, keep])
+        # Remove the broadband floor (noise, room) so only tonal peaks fold into chroma;
+        # otherwise the many high-frequency bins of noise flatten every pitch class.
+        compressed = np.maximum(compressed - np.median(compressed, axis=1, keepdims=True), 0.0)
+        for pc in range(12):
+            chroma[block, pc] = compressed[:, pitch_class == pc].sum(axis=1)
     norms = np.linalg.norm(chroma, axis=1, keepdims=True)
     return chroma / np.maximum(norms, 1e-12), loudness
 

@@ -16,8 +16,8 @@ export default async function UploadsPage() {
         我的音訊
       </h1>
       <p className="max-w-prose text-sm text-ink-muted">
-        上傳自己錄製、或已取得授權的音訊，日後用來產生和弦譜草稿。音訊只有你和管理員看得到，
-        不會公開，也沒有任何網址可以直接下載。用音訊產生草稿的功能完成後會出現在這裡。
+        上傳自己錄製、或已取得授權的音訊，用來產生和弦草稿（目前只支援
+        WAV）。音訊只有你和管理員看得到， 不會公開，也沒有任何網址可以直接下載。
       </p>
       <AudioUploads />
     </section>

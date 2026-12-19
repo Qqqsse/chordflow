@@ -1,7 +1,7 @@
 # 和弦辨識（M8-3）
 
-> 狀態：第一步完成（GPU 環境驗證、不靠深度學習的基準、合成訊號評估工具）。尚未接到生成任務流程，
-> 也還沒有真實錄音的評估集。
+> 狀態：第一步（GPU 環境驗證、不靠深度學習的基準、合成訊號評估工具）與第二步（接上生成任務）完成。
+> 還沒有真實錄音的評估集，所以真實歌曲的準確率未知。
 
 ## 環境
 
@@ -22,7 +22,18 @@
 輸出只有時間與和弦名稱（`ChordSegment(start, end, label)`），**沒有任何信心值**。
 
 原本計畫用 librosa；改成只用 numpy，因為 librosa 會帶入 soxr（LGPL）、numba 等額外相依，而基準只需要頻譜、
-chromagram 與平滑。`services/ai-worker` 的選用相依 `[audio]` 只有 numpy；CPU mock worker 不需要它。
+chromagram 與平滑。`services/ai-worker` 的選用相依 `[audio]` 只有 numpy；CPU mock 流程不需要它。
+
+## `baseline` 處理器（契約 1.2.0）
+
+`WORKER_PROCESSOR_MODE=baseline` 的 worker 只領取 `options.processor = baseline` 的任務，輸入必須是
+`source_reference`（`chordflow_worker.baseline_pipeline`）：
+
+- 取得授權音訊 → 解碼 → 辨識 → 草稿；音訊只在暫存資料夾，結束後刪除。頻譜分段計算，長音訊不會吃光記憶體。
+- 草稿每行 4 個和弦、每段 4 行，段落標題是時間（例如 `0:32–1:04`）。**沒有**歌詞、調性、小節與信心值，
+  每段都標記「未對齊」，`analysis` 為 `audio`。
+- 完整的和弦時間（秒）存在 `chord_timeline` 產出中，之後給同步播放使用。
+- 目前只能解碼 WAV；其他格式回 `SOURCE_UNSUPPORTED`，整段無聲回 `AUDIO_INVALID`，沒裝 numpy 回 `MODEL_UNAVAILABLE`。
 
 ## 評估工具：`chordflow_worker.evaluate`
 
@@ -54,7 +65,7 @@ python -m chordflow_worker.evaluate        # 合成訊號評估，輸出 JSON
 
 1. **真實錄音評估集**：擁有者自錄的音訊（例如自彈自唱、公有領域歌曲），放在 repo 之外（例如 `D:\chordflow-data\`），
    正確答案用 app 的編輯器做成和弦譜；評估工具加上讀取 WAV 與參考和弦的模式。
-2. **接上生成任務**：新增處理器模式（契約變更），把辨識出的和弦時間軸轉成待審查的草稿。
+2. **音訊解碼器**：用 ffmpeg 解碼 MP3／M4A／OGG／FLAC，讓一般上傳的檔案也能產生草稿。
 3. **學習式模型**：音源分離與和弦辨識模型先列授權表（程式碼與權重授權、來源、版本），擁有者核可後才下載，
    並與本基準在同一評估集上比較原曲與分離音軌。
 4. `compose.gpu-nvidia.yaml` 與 GPU worker 映像（鎖定版本）。

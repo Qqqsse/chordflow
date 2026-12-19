@@ -40,7 +40,7 @@ SPEC §11 原本規定：公開網址只能用於辨識與官方嵌入播放，�
    - 只接受單一 YouTube 影片網址；不接受播放清單、直播、會員限定或需要登入的影片；
    - 長度上限沿用 `AUDIO_MAX_DURATION_SECONDS`（15 分鐘），下載前先查長度；
    - 播放仍然使用 YouTube 官方嵌入播放器，不從下載的音訊提供播放；
-   - 個人匯入產生的譜**不可發布到公開目錄**，只能留在個人譜庫（實作時加檢查與測試）。
+   - 個人匯入產生的譜**不可發布到公開目錄**，只能留在個人譜庫（service 檢查加上資料庫條件約束，見「實作（階段 2）」）。
 
 ## 個人模式聲明 v1（`personal-url-import-v1`）
 
@@ -101,16 +101,30 @@ web（Next.js，公開 repo）── POST /v1/imports（Bearer 金鑰）──�
 | 413  | `AUDIO_TOO_LARGE`    | 轉檔後超過大小上限                             |
 | 502  | `DOWNLOAD_FAILED`    | 下載或轉檔失敗（通常要更新 `yt-dlp`）          |
 
-## 公開 repo 的設定（實作時新增）
+## 公開 repo 的設定
 
-| 環境變數             | 說明                                                      |
-| -------------------- | --------------------------------------------------------- |
-| `URL_IMPORTER_URL`   | 匯入器位址，例如 `http://url-importer:8090`；沒設定就關閉 |
-| `URL_IMPORTER_TOKEN` | 和匯入器共用的金鑰（至少 32 字元，只放在 `.env`）         |
+| 環境變數             | 說明                                                                            |
+| -------------------- | ------------------------------------------------------------------------------- |
+| `URL_IMPORTER_URL`   | 匯入器位址，例如 `http://url-importer:8090`；沒設定就關閉，畫面上看不到任何入口 |
+| `URL_IMPORTER_TOKEN` | 和匯入器共用的金鑰（至少 32 字元，只放在 `.env`）；只設金鑰不會開啟             |
+
+兩者都由私有 repo 的 `compose.personal.yaml` 傳給 web，公開 repo 的 `compose.yaml` 不含這些設定。
+
+## 實作（階段 2）
+
+- `server/uploads/url-importer.ts`：匯入器用戶端。先用 `source-url.ts` 取出影片 ID，只把重建的網址交給匯入器；
+  核對影片 ID 與 SHA-256；標題與歌手正規化成 NFC、去除控制字元。網址與影片 ID 都不寫進日誌。
+- `server/uploads/import.ts`、`POST /api/v1/audio-imports`：權限、設定、聲明與網址都在聯絡匯入器**之前**檢查，
+  之後沿用 `createUpload`。請求會等到匯入完成才回應，上限約 5 分鐘。
+- migration 0008：`audio_uploads.import_provider`／`import_source_id`（不可修改，供階段 3 嵌入播放）；
+  `arrangements.personal_only` 與條件約束，個人匯入產生的編曲只能是 `private`，即使改了權利聲明也不行。
+  審查頁的「發布」只代表擁有者確認完成，譜仍只有自己（與管理員）看得到。
+- `/uploads`：設定了匯入器的管理員會看到「貼上 YouTube 連結」，匯入後自動送出 `baseline` 任務
+  （`docs/chord-recognition.md`）；WAV 上傳也有「產生和弦草稿」按鈕。
+- 測試不連網：e2e 使用合成音訊的假匯入器（`apps/web/e2e-db/fake-importer.mjs`）。
 
 ## 實作階段
 
-1. **私有 repo 匯入器**：服務、測試（不連網，用 ffmpeg 合成的音訊測試轉檔）、Dockerfile、`compose.personal.yaml`。
-2. **公開 repo 用戶端**：設定、管理員限定的 `/uploads`「從連結匯入（個人模式）」、新增 `personal-url-import-v1` 聲明版本、
-   呼叫匯入器並沿用 `createUpload`、保存來源連結以便之後嵌入播放、禁止發布的檢查；API 次版本號 +1。
-3. **看譜時嵌入播放**：用保存的影片 ID 顯示 YouTube 官方嵌入播放器，和弦跟著播放時間走（M9 同步時間軸）。
+1. **私有 repo 匯入器**：完成（2026-12-13）。
+2. **公開 repo 用戶端**：完成（2026-12-19）。
+3. **看譜時嵌入播放**：用保存的影片 ID 顯示 YouTube 官方嵌入播放器，和弦跟著播放時間走（M9 同步時間軸）。未開始。
