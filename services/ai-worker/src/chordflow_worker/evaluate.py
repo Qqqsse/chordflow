@@ -12,11 +12,12 @@ uncommitted benchmark; no accuracy target is set before that baseline exists.
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 
 import numpy as np
 
+from . import chords as beat_synchronous
 from .baseline import NO_CHORD, PITCH_CLASSES, ChordSegment, Samples, recognize
 
 RATE = 22050
@@ -119,13 +120,16 @@ SYNTHETIC_SUITE: dict[str, dict[str, object]] = {
 }
 
 
-def run_synthetic_suite() -> dict[str, dict[str, object]]:
+Recognizer = Callable[[Samples, int], list[ChordSegment]]
+
+
+def run_synthetic_suite(recognizer: Recognizer = recognize) -> dict[str, dict[str, object]]:
     report: dict[str, dict[str, object]] = {}
     for name, case in SYNTHETIC_SUITE.items():
         chords = case["chords"]
         snr = case.get("snr_db")
         signal, reference = synth_progression(chords, snr_db=snr)  # type: ignore[arg-type]
-        predicted = recognize(signal, RATE)
+        predicted = recognizer(signal, RATE)
         report[name] = {
             "accuracy": round(overlap_accuracy(reference, predicted), 3),
             "boundaries": {k: round(v, 3) for k, v in asdict(boundary_score(reference, predicted)).items()},
@@ -136,7 +140,11 @@ def run_synthetic_suite() -> dict[str, dict[str, object]]:
 
 
 def main() -> None:
-    print(json.dumps({"processor": "baseline.chroma-viterbi", "synthetic": run_synthetic_suite()}, indent=2))
+    report = {
+        "baseline.chroma-viterbi": run_synthetic_suite(),
+        "chords.beat-synchronous": run_synthetic_suite(beat_synchronous.recognize),
+    }
+    print(json.dumps({"synthetic": report}, indent=2))
 
 
 if __name__ == "__main__":

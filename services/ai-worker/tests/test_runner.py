@@ -308,9 +308,13 @@ def test_baseline_turns_audio_into_a_chord_draft(
     assert quality["analysis"] == "audio"
     assert quality["overallConfidence"] is None
     document = body["draft"]["document"]
-    assert document["concertKey"] is None
+    assert document["concertKey"] == "C"
+    assert document["timeSignature"] in ("3/4", "4/4") and document["defaultBpm"] > 0
     symbols = [c["symbol"] for s in document["sections"] for n in s["lines"] for c in n["chords"]]
-    assert symbols == ["C", "G", "Am", "F", "C"]
+    changes = [s for i, s in enumerate(symbols) if i == 0 or symbols[i - 1] != s]
+    assert changes == ["C", "G", "Am", "F", "C"]
+    starts = document["extensions"]["x-chordflow.grid"]["barStarts"]
+    assert starts[0] == document["sections"][0]["lines"][0]["chords"][0]["id"]
     # Only derived data is stored, never the audio itself.
     assert {p.name for p in tmp_path.rglob("*") if p.is_file()} == {
         "source_metadata.json",
