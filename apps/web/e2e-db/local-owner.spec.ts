@@ -19,10 +19,8 @@ test('the owner pastes a link on the home page without signing in', async ({ pag
   await expect(form.getByLabel('YouTube 影片網址')).toHaveValue(
     'https://www.youtube.com/watch?v=abcdefghij2',
   );
-  await form.getByRole('checkbox').check();
-  await form.getByRole('button', { name: '匯入並產生和弦草稿' }).click();
-  await page.getByTestId('import-status').getByRole('link', { name: '查看草稿' }).click();
-  await expect(page).toHaveURL(/\/admin\/jobs\//);
+  await form.getByRole('button', { name: '產生和弦譜' }).click();
+  await expect(page.getByTestId('import-status')).toContainText('分析');
 });
 
 test('only requests addressed to this computer are the owner', async ({ request }) => {

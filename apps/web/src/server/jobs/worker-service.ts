@@ -17,7 +17,7 @@ import {
 import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { ApiProblem } from '@/lib/api/handler';
-import { EditorError, createArrangement, createRevision } from '../catalog/editor';
+import { EditorError, createArrangement, createRevision, publishRevision } from '../catalog/editor';
 import type { Database } from '../db/client';
 import { generationArtifacts, generationJobs } from '../db/jobs-schema';
 import { isPersonalImport } from '../uploads/service';
@@ -306,13 +306,14 @@ export async function completeJob(
     if (issues.length > 0) return reject(issues);
 
     const running = row.state === 'leased' ? await transition(tx, row, 'running', 'worker') : row;
+    const personalOnly =
+      row.request.input.kind === 'source_reference' &&
+      (await isPersonalImport(tx, row.request.input.sourceReferenceId));
     let created: { arrangementId: string };
     try {
       created = await createArrangement(tx, row.request.target, row.createdBy, {
         details: { via: 'generation_job', jobId },
-        personalOnly:
-          row.request.input.kind === 'source_reference' &&
-          (await isPersonalImport(tx, row.request.input.sourceReferenceId)),
+        personalOnly,
       });
     } catch (error) {
       if (!(error instanceof EditorError)) throw error;
@@ -345,7 +346,13 @@ export async function completeJob(
         errorRetryable: null,
       },
     });
-    await transition(tx, ready, 'needs_review', 'system');
+    const review = await transition(tx, ready, 'needs_review', 'system');
+    if (personalOnly) {
+      // Personal mode (ADR-004): the chart can never leave its owner, so there is nobody to
+      // review it for; it opens directly and stays editable.
+      await publishRevision(tx, created.arrangementId, revision.id, row.createdBy);
+      await transition(tx, review, 'published', 'system', { code: 'PERSONAL_IMPORT' });
+    }
     return {
       kind: 'ok' as const,
       jobId,

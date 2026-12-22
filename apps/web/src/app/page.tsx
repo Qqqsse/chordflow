@@ -4,7 +4,7 @@ import { SearchForm } from '@/components/catalog/search-form';
 import { UrlImportForm } from '@/components/uploads/url-import-form';
 import { parseSourceUrl } from '@/server/source-url';
 import { getSessionUser } from '@/server/auth/principal';
-import { canImportFromUrl } from '@/server/uploads/personal-mode';
+import { canImportFromUrl, listPersonalSongs } from '@/server/uploads/personal-mode';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +23,9 @@ function initialUrl(value: string | string[] | undefined): string {
 
 export default async function HomePage({ searchParams }: Props) {
   const { url } = await searchParams;
-  const canImport = await canImportFromUrl(await getSessionUser(await headers()));
+  const user = await getSessionUser(await headers());
+  const canImport = await canImportFromUrl(user);
+  const songs = canImport && user !== null ? await listPersonalSongs(user) : [];
   return (
     <section aria-labelledby="home-title" className="space-y-6">
       <h1 id="home-title" className="text-3xl font-bold tracking-tight">
@@ -34,6 +36,28 @@ export default async function HomePage({ searchParams }: Props) {
         在手機、平板與電腦上都清楚易讀。
       </p>
       {canImport && <UrlImportForm initialUrl={initialUrl(url)} />}
+      {songs.length > 0 && (
+        <section aria-labelledby="songs-title" className="space-y-2">
+          <h2 id="songs-title" className="text-lg font-semibold">
+            我的歌
+          </h2>
+          <ul className="divide-y divide-border rounded-lg border border-border">
+            {songs.map((song) => (
+              <li key={song.arrangementId}>
+                <Link
+                  href={`/charts/${song.arrangementId}`}
+                  className="flex min-h-11 items-center justify-between gap-4 px-4 py-2 hover:underline"
+                >
+                  <span className="min-w-0 truncate">{song.title}</span>
+                  {song.concertKey !== null && (
+                    <span className="shrink-0 text-sm text-ink-muted">原調 {song.concertKey}</span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {canImport && <h2 className="text-lg font-semibold">搜尋已有的譜</h2>}
       <SearchForm />
       {!canImport && (

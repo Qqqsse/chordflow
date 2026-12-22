@@ -500,6 +500,14 @@ export function uploadsIntegrationSuite(getHandle: () => DatabaseHandle): void {
         })),
       });
 
+      // Nobody else can ever see it, so it opens without a review step.
+      expect((await getJob(db, row.id, admin)).state).toBe('published');
+      const [chart] = await db
+        .select({ published: t.arrangements.publishedRevisionId })
+        .from(t.arrangements)
+        .where(eq(t.arrangements.id, done.arrangementId));
+      expect(chart?.published).toBe(done.revisionId);
+
       // Declaring redistributable rights does not help: the service and the database refuse.
       const rights = { ...job.target.rights, lyrics: 'licensed', chart: 'licensed' } as const;
       for (const visibility of ['shared', 'public'] as const) {

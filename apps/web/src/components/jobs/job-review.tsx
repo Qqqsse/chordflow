@@ -187,7 +187,7 @@ export function JobReview({ jobId }: { jobId: string }) {
           data-testid="audio-banner"
         >
           這份草稿由基準演算法<strong>從音訊辨識</strong>
-          ：只分辨大、小三和弦，沒有歌詞、調性與小節，
+          ：只分辨大、小三和弦與低音，沒有歌詞；調性、小節與拍速是推估值，
           也沒有信心分數。段落標題是音訊中的時間；發布前請對照音樂確認。
         </p>
       )}

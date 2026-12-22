@@ -16,8 +16,7 @@ async function openUploads(page: Page) {
 async function paste(page: Page, url: string) {
   const form = page.getByRole('form', { name: '從連結匯入' });
   await form.getByLabel('YouTube 影片網址').fill(url);
-  await form.getByRole('checkbox').check();
-  await form.getByRole('button', { name: '匯入並產生和弦草稿' }).click();
+  await form.getByRole('button', { name: '產生和弦譜' }).click();
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -27,27 +26,29 @@ test('a pasted link becomes a private chord chart', async ({ page, baseURL }) =>
   if (baseURL === undefined) throw new Error('baseURL missing');
   await openUploads(page);
   await paste(page, 'https://youtu.be/abcdefghij1?si=share');
-  const status = page.getByTestId('import-status');
-  await expect(status).toContainText('已匯入「合成測試歌曲」');
-  await expect(
-    page.getByTestId('upload-row').filter({ hasText: 'YouTube 匯入' }).first(),
-  ).toContainText('合成測試歌曲');
-  await status.getByRole('link', { name: '查看草稿' }).click();
+  await expect(page.getByTestId('import-status')).toContainText('分析');
 
   const worker = await runWorker(baseURL, 'baseline');
   expect(worker.code, worker.stderr).toBe(0);
-  await expect(page.getByTestId('audio-banner')).toBeVisible();
-  const chords = page.locator('.review-sheet [data-chord-id]');
-  await expect(chords).toHaveCount(4);
-  await expect(chords).toContainText(['C', 'G', 'Am', 'F']);
 
-  await page.getByRole('button', { name: '發布這份草稿' }).click();
-  await page.getByRole('link', { name: '開啟已發布的譜' }).click();
+  // The finished chart opens by itself: no draft, review or publish step.
   await expect(page).toHaveURL(/\/charts\//);
   await expect(page.getByRole('heading', { name: '合成測試歌曲' }).first()).toBeVisible();
+  const summary = page.getByTestId('chart-summary');
+  await expect(summary).toContainText('原調C');
+  await expect(summary).toContainText('Capo不夾');
+  const sheet = page.getByTestId('chord-sheet');
+  await expect(sheet.locator('.sheet-bar').first()).toBeVisible();
+  const names = await sheet.locator('.chord-label').allTextContents();
+  expect(names.filter((name, n) => name !== names[n - 1])).toEqual(['C', 'G', 'Am', 'F']);
 
-  // Published means "ready for the owner": nobody else can open it.
+  await expect(page.getByRole('link', { name: '編輯這份譜' })).toBeVisible();
+
   const url = page.url();
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: /合成測試歌曲/ }).first()).toBeVisible();
+
+  // Finished means "ready for the owner": nobody else can open it.
   await page.context().clearCookies();
   expect((await page.request.get(url)).status()).toBe(404);
 });

@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAccount } from '@/components/account/account-context';
 import { ChartViewer } from '@/components/viewer/chart-viewer';
 import { fromPreferences, toPreferences } from '@/components/viewer/viewer-preferences';
-import { DEFAULT_VIEWER_STATE, type ViewerState } from '@/components/viewer/viewer-state';
+import { initialViewerState } from '@/components/viewer/bar-grid';
+import type { ViewerState } from '@/components/viewer/viewer-state';
 import { getJson, postJson, putJson, deleteJson } from '@/lib/api/client';
 
 const SAVE_DELAY_MS = 800;
@@ -34,10 +35,10 @@ export function AccountChartViewer({
 }) {
   const account = useAccount();
   const signedIn = account.status === 'ready' && account.user !== null;
-  const [initial, setInitial] = useState<{ state: ViewerState; key: string }>({
-    state: DEFAULT_VIEWER_STATE,
+  const [initial, setInitial] = useState<{ state: ViewerState; key: string }>(() => ({
+    state: initialViewerState(chart),
     key: 'default',
-  });
+  }));
   const [favorite, setFavoriteState] = useState<boolean | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const touched = useRef(false);
@@ -102,7 +103,7 @@ export function AccountChartViewer({
           {account.user?.role === 'admin' && (
             <>
               <a className="underline" href={`/admin/arrangements/${arrangementId}/edit`}>
-                編輯
+                編輯這份譜
               </a>
               <a className="underline" href={`/admin/arrangements/${arrangementId}/audit`}>
                 權利紀錄

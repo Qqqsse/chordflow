@@ -104,6 +104,36 @@ body {
   padding-right: 0;
 }
 
+/* Bars of equal width, four to a line (two on narrow phones), with bar lines. */
+.sheet-bars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: 0.35em;
+}
+
+.sheet-bar {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.8em;
+  min-width: 0;
+  padding-left: 0.4em;
+  border-left: 2px solid var(--color-border);
+}
+
+.sheet-bars .chord-only {
+  margin-right: 0;
+}
+
+.sheet-bars .chord-label {
+  font-size: 1em;
+}
+
+@media (max-width: 480px) {
+  .sheet-bars {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* ---- chord diagrams ---- */
 .voicing-card {
   width: 6.5rem;

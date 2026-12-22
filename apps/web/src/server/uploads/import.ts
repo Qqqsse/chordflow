@@ -1,6 +1,7 @@
 import type { AudioImportRequest, AudioUpload } from '@chordflow/chart-schema';
 import { ApiProblem } from '@/lib/api/handler';
 import { CURRENT_IMPORT_DECLARATION } from '@/lib/rights-declaration';
+import { songTitle } from '@/lib/song-title';
 import type { Database } from '../db/client';
 import type { UploadConfig } from './config';
 import {
@@ -35,7 +36,7 @@ export async function importFromUrl(
   const audio = await fetchImport(config.urlImporter, videoId, fetcher);
   return createUpload(db, user, config, {
     body: audio.body,
-    title: audio.title,
+    title: songTitle(audio.title),
     artist: audio.artist,
     declarationVersion: request.declarationVersion,
     imported: { origin: audio.origin, sha256: audio.sha256 },
