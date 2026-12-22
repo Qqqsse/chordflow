@@ -126,7 +126,7 @@ web（Next.js，公開 repo）── POST /v1/imports（Bearer 金鑰）──�
   「產生和弦譜」按鈕，完成後仍進審查頁。影片標題的「Official Music Video」等字樣會去掉（`lib/song-title.ts`）。
 - 測試不連網：e2e 使用合成音訊的假匯入器（`apps/web/e2e-db/fake-importer.mjs`）。
 
-## ADR-006（提案，2026-12-23）：個人匯入的譜完成後直接打開
+## ADR-006（已接受，擁有者 2026-12-23）：個人匯入的譜完成後直接打開
 
 **背景**：擁有者實測後回報，匯入完還要看草稿、審查、發布，操作不直覺；畫面也沒有調性與 capo。
 
