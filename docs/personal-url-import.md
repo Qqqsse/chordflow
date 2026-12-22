@@ -36,7 +36,8 @@ SPEC §11 原本規定：公開網址只能用於辨識與官方嵌入播放，�
    權利稽核紀錄照記（見 `docs/audio-sources.md`）。
 4. **安全措施**：
    - 只有管理員能用（不跟著 `AUDIO_UPLOAD_ROLES` 開放給會員）；
-   - 每次匯入都要勾選個人模式聲明（新的聲明版本 `personal-url-import-v1`，見下方），和上傳聲明分開記錄；
+   - 每次匯入都記錄個人模式聲明（聲明版本 `personal-url-import-v1`，見下方），和上傳聲明分開記錄；
+     按鈕旁顯示聲明全文，按下「產生和弦譜」即表示同意（原本是另外勾選，ADR-006 修改）；
    - 只接受單一 YouTube 影片網址；不接受播放清單、直播、會員限定或需要登入的影片；
    - 長度上限沿用 `AUDIO_MAX_DURATION_SECONDS`（15 分鐘），下載前先查長度；
    - 播放仍然使用 YouTube 官方嵌入播放器，不從下載的音訊提供播放；
@@ -53,7 +54,7 @@ SPEC §11 原本規定：公開網址只能用於辨識與官方嵌入播放，�
 
 ```text
 瀏覽器（管理員）
-  │ 貼上連結 + 勾選聲明
+  │ 貼上連結，按「產生和弦譜」（同時表示同意聲明）
   ▼
 web（Next.js，公開 repo）── POST /v1/imports（Bearer 金鑰）──▶ 匯入器（私有 repo）
   │                                                           │ yt-dlp 下載音訊
@@ -61,7 +62,7 @@ web（Next.js，公開 repo）── POST /v1/imports（Bearer 金鑰）──�
   ▼
 沿用 createUpload：存到 artifact store、記錄聲明、建立 SourceReference
   ▼
-「用這份音訊產生草稿」→ worker（GET /worker/jobs/{id}/audio，和上傳相同）
+自動排入任務 → worker（GET /worker/jobs/{id}/audio，和上傳相同）→ 完成後自動開譜
 ```
 
 - 匯入器輸出單聲道 22.05 kHz 16-bit WAV：每分鐘約 2.6 MB，15 分鐘約 40 MB，在 50 MB 上限內；
@@ -118,11 +119,29 @@ web（Next.js，公開 repo）── POST /v1/imports（Bearer 金鑰）──�
   之後沿用 `createUpload`。請求會等到匯入完成才回應，上限約 5 分鐘。
 - migration 0008：`audio_uploads.import_provider`／`import_source_id`（不可修改，供階段 3 嵌入播放）；
   `arrangements.personal_only` 與條件約束，個人匯入產生的編曲只能是 `private`，即使改了權利聲明也不行。
-  審查頁的「發布」只代表擁有者確認完成，譜仍只有自己（與管理員）看得到。
+  任務完成就直接可看（ADR-006），譜仍只有自己（與管理員）看得到。
 - 首頁與 `/uploads`：設定了匯入器的管理員會看到「貼上 YouTube 連結」（個人模式免登入，ADR-005）；在搜尋框貼上曲庫沒有的
   YouTube 連結，也會出現帶入網址的匯入按鈕，匯入後自動送出 `baseline` 任務
-  （`docs/chord-recognition.md`）；WAV 上傳也有「產生和弦草稿」按鈕。
+  （`docs/chord-recognition.md`），頁面顯示進度並在完成後打開譜；首頁「我的歌」列出匯入過的歌。WAV 上傳也有
+  「產生和弦譜」按鈕，完成後仍進審查頁。影片標題的「Official Music Video」等字樣會去掉（`lib/song-title.ts`）。
 - 測試不連網：e2e 使用合成音訊的假匯入器（`apps/web/e2e-db/fake-importer.mjs`）。
+
+## ADR-006（提案，2026-12-23）：個人匯入的譜完成後直接打開
+
+**背景**：擁有者實測後回報，匯入完還要看草稿、審查、發布，操作不直覺；畫面也沒有調性與 capo。
+
+**與 SPEC 的差異**：SPEC §12 規定「分析完成不等於自動發布」，本文件原本要求每次勾選聲明。
+
+**做法**：
+
+1. 只有個人匯入（`arrangements.personal_only`）的任務，在完成的同一個交易裡經 `needs_review` 轉為 `published`
+   （操作者 `system`、代碼 `PERSONAL_IMPORT`），狀態機本身不變。資料庫條件約束保證這種譜只能是 `private`，
+   所以這裡的「發布」只是讓擁有者自己能打開。
+2. 其他來源（上傳音訊、歌詞）的草稿照舊要人工審查。
+3. 聲明改為按下按鈕即表示同意，聲明全文顯示在按鈕下方，版本照樣記錄。
+4. 由音訊產生的譜開啟時套用**建議** capo（`suggestCapo`，比較整首歌的指法難度），畫面註明是建議，不宣稱最佳
+   （SPEC §5）；讀者可以改，已儲存的看譜設定優先。
+5. 譜頁註明和弦、調性與拍速是程式推估，可以編輯。
 
 ## 實作階段
 

@@ -327,5 +327,6 @@ docker compose --env-file .env.example --profile worker --profile tools config -
 - repo 公開：選擇「開新的公開 repo」——改寫歷史把個人信箱換成 noreply 後推到新的 `Qqqsse/chordflow`，原 repo 改名為私人的 `Qqqsse/chordflow-archive`（保留 PR #1～#10 與 CI 紀錄）（2026-11-18）。
 - `main` 分支保護：必須經 PR、web／worker／compose／security 四個 CI job 通過，不需要 review 核准（單人專案），禁止強制推送與刪除，管理員也適用（2026-11-18）。
 - ADR-005：單人本機使用免登入（`LOCAL_OWNER_MODE`，只限 localhost），見 `docs/security-and-rights.md`（2026-12-19）。
+- ADR-006（提案）：個人匯入的譜完成後直接打開、聲明改為按下按鈕即同意、開譜套用建議 capo，見 `docs/personal-url-import.md`（2026-12-23）。
 
 待擁有者決定的事項見 `docs/agent-handoff.md`「待擁有者決定」。

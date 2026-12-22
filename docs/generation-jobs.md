@@ -108,6 +108,7 @@ v1 只有 `disabled` 與 `fake`。`fake` 是決定性的假審查器：針對規
 
 `/admin/jobs/{id}`：草稿譜面（被標記的和弦或行以虛線框出）、待確認清單、審查建議、處理階段、artifacts 與狀態紀錄。
 
+- 個人匯入（ADR-006，`docs/personal-url-import.md`）沒有這一步：完成後直接轉為 `published`，只有擁有者看得到。
 - **發布這份草稿**：走既有的交易式發布（權利檢查）；任務轉為 `published`。
 - **以 ChordPro 修改**：把草稿匯出成 ChordPro，修改後另存為新的修訂（`parentRevisionId` 指向草稿），再發布該修訂。
   只能發布草稿本身或由它衍生的修訂。
