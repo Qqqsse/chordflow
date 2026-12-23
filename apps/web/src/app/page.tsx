@@ -21,6 +21,15 @@ function initialUrl(value: string | string[] | undefined): string {
     : '';
 }
 
+const SONG_DATE = new Intl.DateTimeFormat('zh-TW', {
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'Asia/Taipei',
+});
+
 export default async function HomePage({ searchParams }: Props) {
   const { url } = await searchParams;
   const user = await getSessionUser(await headers());
@@ -49,9 +58,10 @@ export default async function HomePage({ searchParams }: Props) {
                   className="flex min-h-11 items-center justify-between gap-4 px-4 py-2 hover:underline"
                 >
                   <span className="min-w-0 truncate">{song.title}</span>
-                  {song.concertKey !== null && (
-                    <span className="shrink-0 text-sm text-ink-muted">原調 {song.concertKey}</span>
-                  )}
+                  <span className="shrink-0 text-sm text-ink-muted">
+                    {song.concertKey !== null && `原調 ${song.concertKey}・`}
+                    {SONG_DATE.format(new Date(song.createdAt))}
+                  </span>
                 </Link>
               </li>
             ))}

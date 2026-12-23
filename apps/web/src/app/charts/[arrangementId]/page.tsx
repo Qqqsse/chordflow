@@ -6,8 +6,9 @@ import { SaveOfflineButton } from '@/components/offline/save-offline-button';
 import { AccountChartViewer } from '@/components/library/account-chart-viewer';
 import { ApiProblem } from '@/lib/api/handler';
 import { getPrincipalFromHeaders } from '@/server/auth/principal';
-import { getCatalog } from '@/server/catalog';
+import { getCatalog, getDatabase } from '@/server/catalog';
 import { requireVisibleArrangement } from '@/server/catalog/lookups';
+import { getChartPlayback } from '@/server/catalog/timing';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,7 +43,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function ChartPage({ params }: Props) {
+  // `load` has already checked that this reader may see the chart.
   const { arrangement, chart, creditLine } = await load((await params).arrangementId);
+  const database = getDatabase();
+  const playback = database === null ? null : await getChartPlayback(database.db, chart);
   return (
     <article aria-labelledby="chart-title" className="space-y-6">
       <header className="space-y-1">
@@ -61,7 +65,7 @@ export default async function ChartPage({ params }: Props) {
         chart={chart}
         meta={{ arrangementName: arrangement.name, credits: creditLine === '' ? null : creditLine }}
       />
-      <AccountChartViewer chart={chart} arrangementId={arrangement.id} />
+      <AccountChartViewer chart={chart} arrangementId={arrangement.id} playback={playback} />
     </article>
   );
 }

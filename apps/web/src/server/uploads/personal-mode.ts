@@ -22,6 +22,8 @@ export interface PersonalSong {
   arrangementId: string;
   title: string;
   concertKey: string | null;
+  /** The same video may have been imported more than once; the date tells the charts apart. */
+  createdAt: string;
 }
 
 /** The songs this person imported, newest first. */
@@ -33,6 +35,7 @@ export async function listPersonalSongs(user: SessionUser): Promise<PersonalSong
       arrangementId: arrangements.id,
       title: sql<string>`${chartRevisions.document}->>'title'`,
       concertKey: sql<string | null>`${chartRevisions.document}->>'concertKey'`,
+      createdAt: chartRevisions.createdAt,
     })
     .from(arrangements)
     .innerJoin(chartRevisions, eq(chartRevisions.id, arrangements.publishedRevisionId))

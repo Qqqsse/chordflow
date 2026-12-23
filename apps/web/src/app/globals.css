@@ -134,6 +134,49 @@ body {
   }
 }
 
+/* ---- video playback ---- */
+[data-chord-id][aria-current='true'] .chord-label {
+  border-radius: 0.2em;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 0.2em var(--color-accent);
+  color: var(--color-surface);
+}
+
+.chords-seekable [data-chord-id] {
+  cursor: pointer;
+}
+
+/* The player stays in view: above the sheet on phones, beside it on wide screens. */
+.video-side {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin-bottom: 1.5rem;
+  padding-block: 0.5rem;
+  background: var(--color-surface);
+}
+
+@media (min-width: 900px) {
+  .video-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 21rem;
+    align-items: start;
+    gap: 1.5rem;
+  }
+
+  .video-side {
+    grid-column: 2;
+    grid-row: 1;
+    top: 0.5rem;
+  }
+
+  .video-layout > :last-child {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+}
+
 /* ---- chord diagrams ---- */
 .voicing-card {
   width: 6.5rem;

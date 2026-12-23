@@ -58,8 +58,10 @@
 - 錯誤回應不含錯誤訊息細節或 stack；伺服器紀錄只寫 requestId、路徑、錯誤名稱與代碼，不寫請求內容或查詢字串。
 - 安全標頭（`apps/web/src/lib/security-headers.ts`）：`Content-Security-Policy`、`X-Content-Type-Options: nosniff`、
   `Referrer-Policy: strict-origin-when-cross-origin`、`X-Frame-Options: DENY`、`Permissions-Policy`。
-  CSP 只允許本站來源（`default-src 'self'`、`connect-src 'self'`、`frame-src 'none'`、`object-src 'none'`、
+  CSP 只允許本站來源（`default-src 'self'`、`connect-src 'self'`、`object-src 'none'`、
   `frame-ancestors 'none'`、`base-uri 'self'`、`form-action 'self'`）；開發伺服器另外允許 `unsafe-eval`。
+  唯一的外部來源是 `frame-src https://www.youtube-nocookie.com`：個人匯入的譜用 YouTube 官方嵌入播放器播放（ADR-004），
+  讀者按下播放才載入；以 `postMessage` 溝通並核對來源，不在本站執行任何第三方 script。
   Playwright 會檢查標頭，並確認看譜、離線儲存與搜尋頁面沒有 CSP 違規。
 
 ### ADR-002（已接受，擁有者 2026-11-02）：CSP 允許 inline script／style

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { E2E_ADMIN } from '../../../playwright.config';
+import { installFakePlayer } from './fake-player';
 import { runWorker } from './run-worker';
 
 /* Personal mode (ADR-004): paste a link → import → real worker → private chart. */
@@ -20,6 +21,8 @@ async function paste(page: Page, url: string) {
 }
 
 test.describe.configure({ mode: 'serial' });
+
+let chartUrl = '';
 
 test('a pasted link becomes a private chord chart', async ({ page, baseURL }) => {
   test.setTimeout(90_000);
@@ -45,12 +48,53 @@ test('a pasted link becomes a private chord chart', async ({ page, baseURL }) =>
   await expect(page.getByRole('link', { name: '編輯這份譜' })).toBeVisible();
 
   const url = page.url();
+  chartUrl = url;
   await page.goto('/');
   await expect(page.getByRole('link', { name: /合成測試歌曲/ }).first()).toBeVisible();
 
   // Finished means "ready for the owner": nobody else can open it.
   await page.context().clearCookies();
   expect((await page.request.get(url)).status()).toBe(404);
+});
+
+test('the video plays beside the chart and marks the chord that sounds', async ({ page }) => {
+  const violations: string[] = [];
+  page.on('console', (message) => {
+    if (/Content Security Policy|Refused to/i.test(message.text())) violations.push(message.text());
+  });
+  const player = await installFakePlayer(page);
+  await openUploads(page);
+  await page.goto(chartUrl);
+  const start = page.getByRole('button', { name: /播放影片/ });
+  await expect(start).toBeVisible();
+  // Nothing is requested from YouTube until the reader asks for the video.
+  expect(player.requested).toEqual([]);
+  await start.click();
+  await expect(page.getByTitle('YouTube 播放器')).toBeVisible();
+  await expect.poll(() => player.requested.length).toBe(1);
+  expect(new URL(player.requested[0] ?? '').pathname).toBe('/embed/abcdefghij1');
+
+  // The synthesized song is C–G–Am–F, evenly divided.
+  const sheet = page.getByTestId('chord-sheet');
+  const sounding = sheet.locator('[aria-current="true"]');
+  await expect(sounding).toHaveText('C');
+  const bars = sheet.locator('[data-chord-id]');
+  const last = bars.last();
+  await last.click();
+  await expect(sounding).toHaveText('F');
+  await expect.poll(player.playRequested).toBe(true);
+  expect(await player.lastSeek()).toBeGreaterThan(0);
+  await player.setPosition(0.1);
+  await expect(sounding).toHaveText('C');
+  await player.setPosition(100_000);
+  await expect(sounding).toHaveCount(0);
+
+  await player.fail(150);
+  await expect(page.getByRole('alert').filter({ hasText: '不允許' })).toBeVisible();
+  await page.getByRole('button', { name: '關閉影片' }).click();
+  await expect(page.getByTitle('YouTube 播放器')).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  expect(violations).toEqual([]);
 });
 
 test('links that cannot be imported are explained', async ({ page }) => {

@@ -16,7 +16,7 @@
 | `line-layout.ts`      | 純函式：把一行拆成可渲染單位（有單元測試）                                                                    |
 | `viewer-state.ts`     | ViewerState reducer（有單元測試）                                                                             |
 
-頁面順序：調性摘要 → 設定 → 播放列 → **譜** → 指法圖。指法圖放在譜後面，避免和弦多時把譜擠到畫面外。
+頁面順序：調性摘要 → 設定 → 播放列 → 影片（個人匯入的譜）→ **譜** → 指法圖。指法圖放在譜後面，避免和弦多時把譜擠到畫面外。
 
 ## 排版模型
 
@@ -46,8 +46,22 @@ UserChartPreference v1（`viewer-preferences.ts`），下次開啟時還原；de
 
 `+`／`=` 升半音、`-` 降半音、`0` 回原調。焦點在輸入欄位或下拉選單時不作用；按住 Ctrl／⌘／Alt 時也不作用。
 
+## 同步播放（`components/playback/`）
+
+個人匯入的譜（ADR-004）可以在譜頁播放原影片，並標出目前唱到的和弦：
+
+- **資料**：`getChartPlayback`（`server/catalog/timing.ts`）在確認讀者看得到這份譜之後，取出影片 ID 與 RecordingSync
+  的和弦時間。編輯過的修訂沿 `parentRevisionId` 找到原本的時間，只保留還存在的和弦；新加的和弦沒有時間。
+- **播放器**：YouTube 官方嵌入播放器（`youtube-nocookie.com`），按下播放才載入，播放時一直看得見。
+  `lib/youtube-embed.ts` 以 `postMessage` 溝通，不載入第三方 script；播放器約每 0.25 秒回報一次，中間依播放速度推算。
+- **操作**：點和弦跳到該處；「畫面跟著和弦捲動」可關閉，手動捲動後暫停 5 秒，並尊重「減少動態」。
+  分頁模式只標示和弦，不會自動翻頁。寬螢幕的影片在譜旁邊，手機則固定在上方。
+- 時間是程式推估的拍點，沒有經過人工校正。影片擁有者不允許嵌入時會說明，譜照常可用。
+
 ## 測試
 
+- `apps/web/e2e-db/url-import.spec.ts` 用假播放器（`fake-player.ts`，攔截請求，不連 YouTube）檢查標示、跳轉與錯誤訊息；
+  單元測試：`timeline.test.ts`、`youtube-embed.test.ts`。
 - 單元測試：`line-layout.test.ts`、`viewer-state.test.ts`。
 - Playwright（`apps/web/e2e/viewer.spec.ts`）：移調斜線和弦、移調夾、切換實際音／級數、重設與重新載入後原譜不變、
   保持按法模式、快捷鍵、鍵盤操作、字級。

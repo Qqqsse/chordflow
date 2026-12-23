@@ -1,7 +1,7 @@
 'use client';
 
 import type { ChartDocument } from '@chordflow/chart-schema';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import { useAccount } from '@/components/account/account-context';
 import { ChartViewer } from '@/components/viewer/chart-viewer';
 import { fromPreferences, toPreferences } from '@/components/viewer/viewer-preferences';
@@ -29,8 +29,10 @@ const SAVE_LABEL: Readonly<Record<SaveStatus, string>> = {
 export function AccountChartViewer({
   chart,
   arrangementId,
+  playback = null,
 }: {
   chart: ChartDocument;
+  playback?: ComponentProps<typeof ChartViewer>['playback'];
   arrangementId: string;
 }) {
   const account = useAccount();
@@ -118,6 +120,7 @@ export function AccountChartViewer({
       <ChartViewer
         key={initial.key}
         chart={chart}
+        playback={playback}
         initialState={initial.state}
         onStateChange={onStateChange}
       />

@@ -1,22 +1,42 @@
 import type { ChartDocument, ChartSection } from '@chordflow/chart-schema';
 import type { ChartDisplay } from '@chordflow/music-theory';
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { sectionLabel } from '@/components/section-label';
 import { barStarts, groupBars } from './bar-grid';
 import { ChordLabel } from './chord-label';
 import { layoutLine, type LineLayout, type LineUnit } from './line-layout';
+
+const ActiveChord = createContext<string | null>(null);
+
+/** Attributes of a chord's element; the one sounding in the video is marked. */
+function useChordAttributes(id: string) {
+  const active = useContext(ActiveChord) === id;
+  return { 'data-chord-id': id, ...(active ? { 'aria-current': 'true' as const } : {}) };
+}
+
+function ChordOnly({ id, display }: { id: string; display: ChartDisplay }) {
+  return (
+    <span className="chord-only" {...useChordAttributes(id)}>
+      <ChordLabel chord={display.chords[id]} />
+    </span>
+  );
+}
+
+function AnchoredChord({ id, text, display }: { id: string; text: string; display: ChartDisplay }) {
+  return (
+    <span className="anchor" {...useChordAttributes(id)}>
+      <ChordLabel chord={display.chords[id]} />
+      <span className="lyric">{text === '' ? '\u00a0' : text}</span>
+    </span>
+  );
+}
 
 function Unit({ unit, display }: { unit: LineUnit; display: ChartDisplay }): ReactNode {
   switch (unit.kind) {
     case 'text':
       return <span className="lyric">{unit.text}</span>;
     case 'chord':
-      return (
-        <span className="anchor" data-chord-id={unit.chordId}>
-          <ChordLabel chord={display.chords[unit.chordId]} />
-          <span className="lyric">{unit.text === '' ? '\u00a0' : unit.text}</span>
-        </span>
-      );
+      return <AnchoredChord id={unit.chordId} text={unit.text} display={display} />;
     case 'glue':
       return (
         <span className="glue">
@@ -48,9 +68,7 @@ function Line({
           {bars.map((bar) => (
             <span key={bar[0]} className="sheet-bar">
               {bar.map((id) => (
-                <span key={id} className="chord-only" data-chord-id={id}>
-                  <ChordLabel chord={display.chords[id]} />
-                </span>
+                <ChordOnly key={id} id={id} display={display} />
               ))}
             </span>
           ))}
@@ -60,9 +78,7 @@ function Line({
     return (
       <p className="sheet-line sheet-chords-only" data-line-id={layout.lineId}>
         {layout.chordIds.map((id) => (
-          <span key={id} className="chord-only" data-chord-id={id}>
-            <ChordLabel chord={display.chords[id]} />
-          </span>
+          <ChordOnly key={id} id={id} display={display} />
         ))}
       </p>
     );
@@ -70,10 +86,7 @@ function Line({
   return (
     <p className="sheet-line" data-line-id={layout.lineId}>
       {layout.leadingChordIds.map((id) => (
-        <span key={id} className="anchor" data-chord-id={id}>
-          <ChordLabel chord={display.chords[id]} />
-          <span className="lyric">{'\u00a0'}</span>
-        </span>
+        <AnchoredChord key={id} id={id} text="" display={display} />
       ))}
       {layout.units.map((unit) => (
         <Unit key={unit.key} unit={unit} display={display} />
@@ -107,10 +120,13 @@ export function ChordSheet({
   chart,
   display,
   fontSize,
+  activeChordId = null,
 }: {
   chart: ChartDocument;
   display: ChartDisplay;
   fontSize: number;
+  /** The chord sounding in the video, if any. */
+  activeChordId?: string | null;
 }) {
   const starts = barStarts(chart);
   return (
@@ -120,9 +136,11 @@ export function ChordSheet({
       lang={chart.language}
       data-testid="chord-sheet"
     >
-      {chart.sections.map((section) => (
-        <Section key={section.id} section={section} display={display} starts={starts} />
-      ))}
+      <ActiveChord value={activeChordId}>
+        {chart.sections.map((section) => (
+          <Section key={section.id} section={section} display={display} starts={starts} />
+        ))}
+      </ActiveChord>
     </div>
   );
 }
