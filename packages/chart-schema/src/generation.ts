@@ -4,6 +4,11 @@ import { NewArrangementRequestSchema } from './api';
 import { ChartRevisionSchema } from './domain';
 import { ChartDocumentSchema, type ChartDocument } from './chart-document';
 import type { ValidationIssue } from './issues';
+import {
+  AlignedChordSchema,
+  RECORDING_SYNC_SCHEMA_VERSION,
+  checkRecordingSyncSemantics,
+} from './recording-sync';
 import { JobErrorCodeSchema, ExternalJobStatusSchema, JobStateSchema } from './jobs';
 import {
   ChordSymbolTextSchema,
@@ -24,9 +29,10 @@ import {
 /**
  * Bumped on any change to the worker-facing schemas; the worker refuses other majors.
  * 1.1.0: `GET /worker/jobs/{id}/audio` (authorized audio download).
- * 1.2.0: `baseline` processor (chord recognition from audio). Both additive.
+ * 1.2.0: `baseline` processor (chord recognition from audio).
+ * 1.3.0: optional `draft.timing` (chord times in the analysed recording). All additive.
  */
-export const GENERATION_CONTRACT_VERSION = '1.2.0';
+export const GENERATION_CONTRACT_VERSION = '1.3.0';
 
 /**
  * Headers of `GET /worker/jobs/{id}/audio`. The worker proves its lease in the
@@ -218,6 +224,40 @@ export const DraftDocumentSchema = ChartDocumentSchema.omit({
 });
 export type DraftDocument = z.infer<typeof DraftDocumentSchema>;
 
+/**
+ * When each chord sounds in the analysed recording. Kept beside the document:
+ * the server stores it as a RecordingSync, never in the reusable chart (SPEC §4).
+ */
+export const DraftTimingSchema = z.strictObject({
+  timebase: z.literal('recording_start_ms'),
+  recordingDurationMs: z.int().min(1),
+  alignedChords: z.array(AlignedChordSchema).min(1).max(10_000),
+});
+export type DraftTiming = z.infer<typeof DraftTimingSchema>;
+
+/** Timing must come from audio, refer to chords of the draft and be ordered within the recording. */
+export function checkDraftTiming(
+  chart: ChartDocument,
+  quality: Pick<QualityReport, 'analysis'>,
+  timing: DraftTiming,
+): ValidationIssue[] {
+  if (quality.analysis !== 'audio') {
+    return [{ code: 'REFERENCE_MISMATCH', path: [], message: 'only audio analysis has timing' }];
+  }
+  return checkRecordingSyncSemantics(
+    {
+      schemaVersion: RECORDING_SYNC_SCHEMA_VERSION,
+      recordingId: 'rec_pending',
+      chartRevisionId: chart.chartRevisionId,
+      offsetMs: 0,
+      alignedLyrics: [],
+      unmatchedIntervals: [],
+      ...timing,
+    },
+    { chart },
+  );
+}
+
 // --- worker API ------------------------------------------------------------------
 
 export const WorkerIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/);
@@ -257,7 +297,11 @@ export const WorkerCompleteRequestSchema = z.strictObject({
   workerId: WorkerIdSchema,
   leaseToken: LeaseTokenSchema,
   processor: z.strictObject({ id: ProcessorIdSchema, version: ProcessorVersionSchema }),
-  draft: z.strictObject({ document: DraftDocumentSchema, quality: QualityReportSchema }),
+  draft: z.strictObject({
+    document: DraftDocumentSchema,
+    quality: QualityReportSchema,
+    timing: DraftTimingSchema.optional(),
+  }),
   artifacts: z.array(ArtifactManifestEntrySchema).min(1).max(64),
 });
 export type WorkerCompleteRequest = z.infer<typeof WorkerCompleteRequestSchema>;

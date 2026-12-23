@@ -7,11 +7,17 @@ from chordflow_worker.chords import Bar
 
 
 def bars(count: int) -> list[Bar]:
-    return [Bar(i * 2.0, (i + 1) * 2.0, ("C",) if i % 2 == 0 else ("G", "Am")) for i in range(count)]
+    return [
+        Bar(i * 2.0, (i + 1) * 2.0, ("C",), (i * 2.0,))
+        if i % 2 == 0
+        else Bar(i * 2.0, (i + 1) * 2.0, ("G", "Am"), (i * 2.0, i * 2.0 + 1))
+        for i in range(count)
+    ]
 
 
 def test_layout_puts_four_bars_on_a_line_with_time_labels() -> None:
-    sections, starts = layout(bars(37))
+    result = layout(bars(37))
+    sections, starts = result.sections, result.bar_starts
     assert [len(s.lines) for s in sections] == [4, 4, 2]
     assert [c.symbol for c in sections[0].lines[0].chords] == ["C", "G", "Am", "C", "G", "Am"]
     assert starts[:5] == ["ch_1_1_1", "ch_1_1_2", "ch_1_1_4", "ch_1_1_5", "ch_1_2_1"]
@@ -21,14 +27,28 @@ def test_layout_puts_four_bars_on_a_line_with_time_labels() -> None:
     assert len(ids) == len(set(ids))
 
 
+def test_every_chord_is_timed_until_the_next_change() -> None:
+    result = layout(bars(3))
+    assert [(c.chordOccurrenceId, c.startMs, c.endMs) for c in result.timing] == [
+        ("ch_1_1_1", 0, 2000),
+        ("ch_1_1_2", 2000, 3000),
+        ("ch_1_1_3", 3000, 4000),
+        ("ch_1_1_4", 4000, 6000),
+    ]
+    # Beat positions are estimates: no confidence is claimed.
+    assert {c.status for c in result.timing} == {"uncertain"}
+
+
 def test_silent_bars_are_left_out() -> None:
-    sections, starts = layout([Bar(0, 2, ()), Bar(2, 4, ("F",)), Bar(4, 6, ())])
-    assert [c.symbol for c in sections[0].lines[0].chords] == ["F"]
-    assert sections[0].label == "0:02–0:04" and starts == ["ch_1_1_1"]
-    assert layout([Bar(0, 2, ())]) == ([], [])
+    result = layout([Bar(0, 2, (), ()), Bar(2, 4, ("F",), (2.5,)), Bar(4, 6, (), ())])
+    assert [c.symbol for c in result.sections[0].lines[0].chords] == ["F"]
+    assert result.sections[0].label == "0:02–0:04" and result.bar_starts == ["ch_1_1_1"]
+    assert [(c.startMs, c.endMs) for c in result.timing] == [(2500, 4000)]
+    empty = layout([Bar(0, 2, (), ())])
+    assert (empty.sections, empty.bar_starts, empty.timing) == ([], [], [])
 
 
 def test_very_long_audio_stays_within_the_section_limit() -> None:
-    sections, starts = layout(bars(9_000))
-    assert len(sections) <= MAX_DRAFT_SECTIONS
-    assert len(starts) == 9_000
+    result = layout(bars(9_000))
+    assert len(result.sections) <= MAX_DRAFT_SECTIONS
+    assert len(result.bar_starts) == 9_000

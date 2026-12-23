@@ -49,6 +49,7 @@ def test_bars_tempo_and_coverage() -> None:
     assert result.bpm == pytest.approx(120, rel=0.03)
     assert result.beats_per_bar == 4
     assert [b.chords for b in result.bars][:4] == [("C",), ("F",), ("G",), ("C",)]
+    assert all(len(b.starts) == len(b.chords) for b in result.bars)
     assert result.segments[0].start == 0.0
     assert result.segments[-1].end == pytest.approx(len(signal) / RATE)
     assert all(a.end == b.start for a, b in zip(result.segments, result.segments[1:]))

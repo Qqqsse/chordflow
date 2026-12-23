@@ -63,6 +63,8 @@ class Bar:
     end: float
     #: Chord changes inside the bar, first beat first; empty for a silent bar.
     chords: tuple[str, ...]
+    #: When each of `chords` begins, in seconds.
+    starts: tuple[float, ...]
 
 
 @dataclass(frozen=True)
@@ -389,10 +391,13 @@ def _bars(labels: Sequence[str], times: Array, metre: int, phase: int) -> list[B
     for first in range(phase - metre if phase else 0, len(labels), metre):
         span = range(max(first, 0), min(first + metre, len(labels)))
         chords: list[str] = []
+        starts: list[float] = []
         for i in span:
             if labels[i] != NO_CHORD and (not chords or chords[-1] != labels[i]):
                 chords.append(labels[i])
-        bars.append(Bar(float(times[span[0]]), float(times[span[-1] + 1]), tuple(chords)))
+                starts.append(float(times[i]))
+        end = float(times[span[-1] + 1])
+        bars.append(Bar(float(times[span[0]]), end, tuple(chords), tuple(starts)))
     return bars
 
 

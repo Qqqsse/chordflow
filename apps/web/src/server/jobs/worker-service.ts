@@ -3,6 +3,7 @@ import {
   CHART_DOCUMENT_SCHEMA_VERSION,
   GENERATION_CONTRACT_VERSION,
   checkArtifactManifest,
+  checkDraftTiming,
   checkQualityTargets,
   validateChartDocument,
   type ClaimedJob,
@@ -18,6 +19,7 @@ import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { ApiProblem } from '@/lib/api/handler';
 import { EditorError, createArrangement, createRevision, publishRevision } from '../catalog/editor';
+import { saveRecordingTiming } from '../catalog/timing';
 import type { Database } from '../db/client';
 import { generationArtifacts, generationJobs } from '../db/jobs-schema';
 import { isPersonalImport } from '../uploads/service';
@@ -241,6 +243,11 @@ export function validateCompletion(row: JobRow, request: WorkerCompleteRequest):
   for (const issue of chart.issues) {
     issues.push({ ...issue, path: ['draft', 'document', ...issue.path] });
   }
+  if (chart.ok && request.draft.timing !== undefined) {
+    for (const issue of checkDraftTiming(chart.value, quality, request.draft.timing)) {
+      issues.push({ ...issue, path: ['draft', 'timing', ...issue.path] });
+    }
+  }
   for (const issue of checkQualityTargets(document, quality)) {
     issues.push({ ...issue, path: ['draft', 'quality', ...issue.path] });
   }
@@ -306,14 +313,16 @@ export async function completeJob(
     if (issues.length > 0) return reject(issues);
 
     const running = row.state === 'leased' ? await transition(tx, row, 'running', 'worker') : row;
-    const personalOnly =
-      row.request.input.kind === 'source_reference' &&
-      (await isPersonalImport(tx, row.request.input.sourceReferenceId));
-    let created: { arrangementId: string };
+    const { input } = row.request;
+    const personalSource =
+      input.kind === 'source_reference' && (await isPersonalImport(tx, input.sourceReferenceId))
+        ? input.sourceReferenceId
+        : null;
+    let created: { workId: string; arrangementId: string };
     try {
       created = await createArrangement(tx, row.request.target, row.createdBy, {
         details: { via: 'generation_job', jobId },
-        personalOnly,
+        personalOnly: personalSource !== null,
       });
     } catch (error) {
       if (!(error instanceof EditorError)) throw error;
@@ -347,7 +356,21 @@ export async function completeJob(
       },
     });
     const review = await transition(tx, ready, 'needs_review', 'system');
-    if (personalOnly) {
+    if (personalSource !== null) {
+      if (request.draft.timing !== undefined) {
+        await saveRecordingTiming(tx, {
+          ...created,
+          sourceId: personalSource,
+          chart: {
+            ...content,
+            schemaVersion: CHART_DOCUMENT_SCHEMA_VERSION,
+            chartRevisionId: revision.id,
+            arrangementId: created.arrangementId,
+            revision: revision.revision,
+          },
+          timing: request.draft.timing,
+        });
+      }
       // Personal mode (ADR-004): the chart can never leave its owner, so there is nobody to
       // review it for; it opens directly and stays editable.
       await publishRevision(tx, created.arrangementId, revision.id, row.createdBy);

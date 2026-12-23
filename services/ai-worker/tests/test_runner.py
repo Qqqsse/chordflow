@@ -315,6 +315,13 @@ def test_baseline_turns_audio_into_a_chord_draft(
     assert changes == ["C", "G", "Am", "F", "C"]
     starts = document["extensions"]["x-chordflow.grid"]["barStarts"]
     assert starts[0] == document["sections"][0]["lines"][0]["chords"][0]["id"]
+    # Times travel beside the chart, never inside it (SPEC §4).
+    timing = body["draft"]["timing"]
+    assert timing["recordingDurationMs"] == 10_000
+    assert len(timing["alignedChords"]) == len(symbols)
+    first_g = timing["alignedChords"][symbols.index("G")]
+    assert abs(first_g["startMs"] - 2000) < 400
+    assert "confidence" not in first_g
     # Only derived data is stored, never the audio itself.
     assert {p.name for p in tmp_path.rglob("*") if p.is_file()} == {
         "source_metadata.json",

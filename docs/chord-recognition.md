@@ -48,7 +48,7 @@ chromagram 與平滑。`services/ai-worker` 的選用相依 `[audio]` 只有 num
 | 斜線和弦（參考譜 16 個）             | 不支援        | 命中 10、多寫 6 |
 | 調性／拍號／拍速（參考 Bb、4/4、94） | 不支援        | Bb、4/4、92     |
 
-## `baseline` 處理器（契約 1.2.0）
+## `baseline` 處理器（契約 1.3.0）
 
 `WORKER_PROCESSOR_MODE=baseline` 的 worker 只領取 `options.processor = baseline` 的任務，輸入必須是
 `source_reference`（`chordflow_worker.baseline_pipeline`）：
@@ -56,7 +56,8 @@ chromagram 與平滑。`services/ai-worker` 的選用相依 `[audio]` 只有 num
 - 取得授權音訊 → 解碼 → 辨識 → 草稿；音訊只在暫存資料夾，結束後刪除。頻譜分段計算，長音訊不會吃光記憶體。
 - 草稿每行 4 小節、每段 4 行，每個小節都寫出和弦，段落標題是時間（例如 `0:32–1:04`）；填入推估的調性、拍號與拍速，
   小節起點放在 `x-chordflow.grid`（見 `docs/viewer.md`）。**沒有**歌詞與信心值，每段都標記「未對齊」，`analysis` 為 `audio`。
-- 完整的和弦時間（秒）存在 `chord_timeline` 產出中，之後給同步播放使用。
+- 每個和弦的起訖時間放在完成回報的 `draft.timing`（不在譜裡，SPEC §4），供看譜時同步播放；全部標為 `uncertain`，
+  不附信心值。完整的分析時間軸（秒）另存在 `chord_timeline` 產出中。
 - 目前只能解碼 WAV；其他格式回 `SOURCE_UNSUPPORTED`，整段無聲回 `AUDIO_INVALID`，沒裝 numpy 回 `MODEL_UNAVAILABLE`。
 
 ## 評估工具：`chordflow_worker.evaluate`

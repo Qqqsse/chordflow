@@ -319,9 +319,32 @@ class ProcessorInfo(Strict):
     version: ProcessorVersion
 
 
+class ModelConfidence(Strict):
+    value: float = Field(ge=0, le=1)
+    model: str = Field(min_length=1, max_length=128)
+    calibrated: bool
+
+
+class AlignedChord(Strict):
+    chordOccurrenceId: OpaqueId
+    startMs: int = Field(ge=0)
+    endMs: int = Field(ge=0)
+    status: Literal["high_confidence", "uncertain"]
+    confidence: ModelConfidence = None  # type: ignore[assignment]
+
+
+class DraftTiming(Strict):
+    """When each chord sounds in the analysed recording; never part of the chart itself."""
+
+    timebase: Literal["recording_start_ms"]
+    recordingDurationMs: int = Field(ge=1)
+    alignedChords: list[AlignedChord] = Field(min_length=1, max_length=10_000)
+
+
 class Draft(Strict):
     document: DraftDocument
     quality: QualityReport
+    timing: DraftTiming = None  # type: ignore[assignment]
 
 
 class WorkerCompleteRequest(Strict):

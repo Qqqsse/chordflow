@@ -71,6 +71,9 @@ created → validated → queued → leased → running → draft_ready → need
   `ai_draft` 修訂（狀態 `needs_review`）與 manifest。完成內容的摘要會被保存：重送相同內容回傳相同結果
   （`replayed: true`），不會產生第二份修訂；不同內容回 `409`。驗證失敗時任務直接 `failed_terminal`
   （`ARTIFACT_VALIDATION_FAILED`），回 `422` 並附上 issues，不會留下任何修訂。
+- `draft.timing`（契約 1.3.0，可省略）：每個和弦在這份錄音中的起訖毫秒。只有 `audio` 分析可以附；和弦 id 必須存在、
+  依時間遞增且不超過錄音長度。個人匯入的任務會在同一個交易建立 `recordings`、`arrangement_recordings`
+  （`exact_audio_match`）與 `recording_syncs`；其他任務目前只驗證、不保存。
 
 處理器有兩種：`mock`（下述，合成輸出）與 `baseline`（從授權音訊辨識和弦，見 `docs/chord-recognition.md`）。
 worker 只領取自己支援的處理器的任務（`WORKER_PROCESSOR_MODE`）。

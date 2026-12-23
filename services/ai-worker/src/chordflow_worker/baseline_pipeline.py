@@ -1,4 +1,4 @@
-"""`baseline` processor: authorized audio → chord-only draft (contract 1.2.0, M8-3 step 2).
+"""`baseline` processor: authorized audio → chord-only draft (contract 1.3.0).
 
 Runs the numpy chord recogniser (`chords.analyze`) on the job's authorized
 audio and lays the chords out bar by bar, grouped into timed sections. Key,
@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 
 from .artifacts import LocalArtifactStore, cache_key, fingerprint
 from .baseline import load_wav
 from .chords import Bar, RecognizerConfig, analyze
 from .contracts import (
+    AlignedChord,
     PIPELINE_STAGES,
     ArtifactManifestEntry,
     ChartLine,
@@ -26,6 +27,7 @@ from .contracts import (
     Draft,
     DraftDocument,
     DraftTarget,
+    DraftTiming,
     ImportMetadata,
     Instrument,
     LlmUsage,
@@ -60,13 +62,26 @@ def clock(seconds: float) -> str:
     return f"{whole // 60}:{whole % 60:02d}"
 
 
-def layout(bars: Sequence[Bar]) -> tuple[list[ChartSection], list[str]]:
-    """Four bars per line, every bar naming its chord; also the ids that begin a bar."""
+def milliseconds(seconds: float) -> int:
+    return round(seconds * 1000)
+
+
+@dataclass(frozen=True)
+class Layout:
+    sections: list[ChartSection]
+    #: Ids of the chords that begin a bar.
+    bar_starts: list[str]
+    timing: list[AlignedChord]
+
+
+def layout(bars: Sequence[Bar]) -> Layout:
+    """Four bars per line, every bar naming its chord."""
     sounding = [bar for bar in bars if bar.chords]
     lines = [sounding[i : i + BARS_PER_LINE] for i in range(0, len(sounding), BARS_PER_LINE)]
     per_section = max(LINES_PER_SECTION, math.ceil(len(lines) / MAX_DRAFT_SECTIONS))
     sections: list[ChartSection] = []
     starts: list[str] = []
+    timing: list[AlignedChord] = []
     for s, first in enumerate(range(0, len(lines), per_section), start=1):
         group = lines[first : first + per_section]
         rows: list[ChartLine] = []
@@ -78,6 +93,16 @@ def layout(bars: Sequence[Bar]) -> tuple[list[ChartSection], list[str]]:
                     events.append(ChordEvent(id=chord_id, symbol=symbol, anchor=None))
                     if position == 0:
                         starts.append(chord_id)
+                    last = position + 1 == len(bar.chords)
+                    timing.append(
+                        AlignedChord(
+                            chordOccurrenceId=chord_id,
+                            startMs=milliseconds(bar.starts[position]),
+                            endMs=milliseconds(bar.end if last else bar.starts[position + 1]),
+                            # Beat positions are estimates nobody has measured.
+                            status="uncertain",
+                        )
+                    )
             rows.append(ChartLine(id=f"line_{s}_{n}", text="", chords=events))
         sections.append(
             ChartSection(
@@ -87,7 +112,7 @@ def layout(bars: Sequence[Bar]) -> tuple[list[ChartSection], list[str]]:
                 lines=rows,
             )
         )
-    return sections, starts
+    return Layout(sections, starts, timing)
 
 
 def run_baseline_pipeline(
@@ -138,9 +163,11 @@ def run_baseline_pipeline(
         analysis = analyze(samples, rate, recognition)
         input_fingerprint = f"sha256:{audio.sha256}"
         duration = probe.duration_seconds
+        duration_ms = max(1, milliseconds(len(samples) / rate))
     report("chord_recognition", "baseline.chords")
 
-    sections, bar_starts = layout(analysis.bars)
+    chart = layout(analysis.bars)
+    sections = chart.sections
     if not sections:
         raise JobFailure("AUDIO_INVALID", "音訊中沒有辨識到和弦（可能是靜音）", retryable=False)
 
@@ -212,7 +239,7 @@ def run_baseline_pipeline(
             mode="recommended", defaultDifficulty="easy", occurrenceOverrides={}
         ),
         importMetadata=ImportMetadata(format="ai_draft", unhandledDirectives=[]),
-        extensions={GRID_EXTENSION: {"version": 1, "barStarts": bar_starts}},
+        extensions={GRID_EXTENSION: {"version": 1, "barStarts": chart.bar_starts}},
     )
     store_artifact(
         "fusion_draft",
@@ -247,6 +274,14 @@ def run_baseline_pipeline(
     )
     return PipelineResult(
         processor=ProcessorInfo(id="baseline", version=version),
-        draft=Draft(document=document, quality=quality),
+        draft=Draft(
+            document=document,
+            quality=quality,
+            timing=DraftTiming(
+                timebase="recording_start_ms",
+                recordingDurationMs=duration_ms,
+                alignedChords=chart.timing,
+            ),
+        ),
         artifacts=manifest,
     )

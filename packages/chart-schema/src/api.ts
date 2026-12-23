@@ -20,9 +20,9 @@ import { RecordingSyncSchema } from './recording-sync';
 /**
  * 1.1.0: personal library (`/me/*`); 1.2.0: job retry, worker status; 1.3.0: rights audit;
  * 1.4.0: audio uploads; 1.5.0: worker audio download; 1.6.0: `baseline` processor,
- * personal-mode audio imports. All additive.
+ * personal-mode audio imports; 1.7.0: chord timing in worker completions. All additive.
  */
-export const API_VERSION = '1.6.0';
+export const API_VERSION = '1.7.0';
 
 export const ApiMetaSchema = z.strictObject({
   requestId: z.string().min(1).max(100),

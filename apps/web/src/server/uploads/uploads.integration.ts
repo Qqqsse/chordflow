@@ -8,7 +8,7 @@ import {
 } from '@chordflow/chart-schema';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import completeFixture from '../../../../../fixtures/contracts/worker/complete-request.json';
+import completeFixture from '../../../../../fixtures/contracts/worker/complete-request-baseline.json';
 import createFixture from '../../../../../fixtures/contracts/worker/job-create-request.json';
 import { ApiProblem } from '@/lib/api/handler';
 import {
@@ -17,8 +17,10 @@ import {
   IMPORT_DECLARATIONS,
   UPLOAD_DECLARATIONS,
 } from '@/lib/rights-declaration';
-import { updateArrangementSettings } from '../catalog/editor';
+import { createRevision, updateArrangementSettings } from '../catalog/editor';
 import { createPgCatalog } from '../catalog/pg-repository';
+import { getChartPlayback } from '../catalog/timing';
+import { workHit } from '../catalog/views';
 import { authUsers } from '../db/auth-schema';
 import type { Database, DatabaseHandle } from '../db/client';
 import { generationJobEvents } from '../db/jobs-schema';
@@ -484,16 +486,6 @@ export function uploadsIntegrationSuite(getHandle: () => DatabaseHandle): void {
         ...fixture,
         workerId: 'baseline-test-1',
         leaseToken: claimed.leaseToken,
-        processor: { id: 'baseline', version: '0.1.0' },
-        draft: {
-          ...fixture.draft,
-          quality: {
-            ...fixture.draft.quality,
-            analysis: 'audio',
-            suggestions: [],
-            llm: { provider: 'disabled', calls: 0, maxCalls: 0, budgetExceeded: false },
-          },
-        },
         artifacts: fixture.artifacts.map((entry) => ({
           ...entry,
           storagePath: entry.storagePath.replace(/^jobs\/[^/]+\//, `jobs/${row.id}/`),
@@ -507,6 +499,58 @@ export function uploadsIntegrationSuite(getHandle: () => DatabaseHandle): void {
         .from(t.arrangements)
         .where(eq(t.arrangements.id, done.arrangementId));
       expect(chart?.published).toBe(done.revisionId);
+
+      // The times are stored as the sync of this one recording, never in the chart itself.
+      const repo = createPgCatalog(db);
+      const revision = await repo.getRevision(done.arrangementId, 1);
+      if (revision === null) throw new Error('the published revision is missing');
+      expect(JSON.stringify(revision.document)).not.toContain('startMs');
+      const playback = await getChartPlayback(db, revision.document);
+      expect(playback).toMatchObject({ videoId });
+      expect(playback?.chords[1]).toEqual({ id: 'ch_1_1_2', startMs: 2000, endMs: 4000 });
+
+      // An edited revision keeps the times of the chords that are still there.
+      const [line] = revision.document.sections[0]?.lines ?? [];
+      if (line === undefined) throw new Error('the fixture has no line');
+      const [first, , ...rest] = line.chords;
+      if (first === undefined) throw new Error('the fixture has no chords');
+      const [section] = revision.document.sections;
+      if (section === undefined) throw new Error('the fixture has no section');
+      const edited = await createRevision(db, {
+        arrangementId: done.arrangementId,
+        parentRevisionId: done.revisionId,
+        origin: 'human',
+        createdBy: admin.userId,
+        document: {
+          ...revision.document,
+          extensions: {},
+          sections: [
+            {
+              ...section,
+              lines: [
+                {
+                  ...line,
+                  chords: [{ ...first, symbol: 'Em' }, { ...first, id: 'ch_edit_1' }, ...rest],
+                },
+              ],
+            },
+          ],
+        },
+      });
+      const editedChart = await repo.getRevision(done.arrangementId, edited.revision);
+      if (editedChart === null) throw new Error('the edited revision is missing');
+      const kept = await getChartPlayback(db, editedChart.document);
+      expect(kept?.chords.map((c) => c.id)).toEqual(['ch_1_1_1', 'ch_1_1_3', 'ch_1_1_4']);
+
+      // The recording is as private as its only chart.
+      const [mapping] = await repo.listCompatibilities({ arrangementId: done.arrangementId });
+      expect(mapping?.provenance).toBe('exact_audio_match');
+      const recording = await repo.getRecording(mapping?.recordingId ?? '');
+      const work = await repo.getWork(recording?.workId ?? '');
+      if (work === null) throw new Error('the work is missing');
+      const owner = { kind: 'user', userId: admin.userId, role: 'admin' } as const;
+      expect((await workHit(repo, owner, work)).recordings).toHaveLength(1);
+      expect((await workHit(repo, { kind: 'anonymous' }, work)).recordings).toEqual([]);
 
       // Declaring redistributable rights does not help: the service and the database refuse.
       const rights = { ...job.target.rights, lyrics: 'licensed', chart: 'licensed' } as const;

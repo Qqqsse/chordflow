@@ -72,7 +72,7 @@ export async function recordingSummaries(
   visibleArrangementIds: ReadonlySet<string>,
 ): Promise<RecordingSummary[]> {
   const recordings = await repo.listRecordingsForWork(workId);
-  return Promise.all(
+  const summaries = await Promise.all(
     recordings.map(async (recording) => {
       const [performers, mappings] = await Promise.all([
         Promise.all(
@@ -83,25 +83,27 @@ export async function recordingSummaries(
         ),
         repo.listCompatibilities({ recordingId: recording.id }),
       ]);
+      const visible = mappings.filter((m) => visibleArrangementIds.has(m.arrangementId));
+      // Recordings only known through charts this caller cannot see stay hidden as well.
+      if (mappings.length > 0 && visible.length === 0) return null;
       return {
         id: recording.id,
         workId: recording.workId,
         title: recording.title,
         kind: recording.kind,
         performers,
-        mappings: mappings
-          .filter((m) => visibleArrangementIds.has(m.arrangementId))
-          .map((m) => ({
-            arrangementId: m.arrangementId,
-            recordingId: m.recordingId,
-            provenance: m.provenance,
-            verified: isVerifiedCompatibility(m.provenance),
-            recordedKey: m.recordedKey,
-            transposeSemitones: m.transposeSemitones,
-          })),
+        mappings: visible.map((m) => ({
+          arrangementId: m.arrangementId,
+          recordingId: m.recordingId,
+          provenance: m.provenance,
+          verified: isVerifiedCompatibility(m.provenance),
+          recordedKey: m.recordedKey,
+          transposeSemitones: m.transposeSemitones,
+        })),
       };
     }),
   );
+  return summaries.filter((s) => s !== null);
 }
 
 export async function workHit(
