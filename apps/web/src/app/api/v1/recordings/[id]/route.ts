@@ -16,8 +16,8 @@ export const GET = apiRoute(
     const work = await repo.getWork(recording.workId);
     if (work === null) throw new ApiProblem(404, 'RECORDING_NOT_FOUND', 'Recording was not found');
     const hit = await workHit(repo, await getPrincipal(request), work);
-    const summary = hit.recordings.find((r) => r.id === recording.id);
-    if (summary === undefined)
+    const summary = hit?.recordings.find((r) => r.id === recording.id);
+    if (hit === null || summary === undefined)
       throw new ApiProblem(404, 'RECORDING_NOT_FOUND', 'Recording was not found');
     const sources = (
       await Promise.all(recording.sourceReferenceIds.map((id) => repo.getSource(id)))

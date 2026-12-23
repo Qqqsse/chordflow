@@ -20,7 +20,8 @@ import {
 import { createRevision, updateArrangementSettings } from '../catalog/editor';
 import { createPgCatalog } from '../catalog/pg-repository';
 import { getChartPlayback } from '../catalog/timing';
-import { workHit } from '../catalog/views';
+import { ANONYMOUS } from '../access';
+import { searchCatalog, workHit } from '../catalog/views';
 import { authUsers } from '../db/auth-schema';
 import type { Database, DatabaseHandle } from '../db/client';
 import { generationJobEvents } from '../db/jobs-schema';
@@ -549,8 +550,19 @@ export function uploadsIntegrationSuite(getHandle: () => DatabaseHandle): void {
       const work = await repo.getWork(recording?.workId ?? '');
       if (work === null) throw new Error('the work is missing');
       const owner = { kind: 'user', userId: admin.userId, role: 'admin' } as const;
-      expect((await workHit(repo, owner, work)).recordings).toHaveLength(1);
-      expect((await workHit(repo, { kind: 'anonymous' }, work)).recordings).toEqual([]);
+      expect((await workHit(repo, owner, work))?.recordings).toHaveLength(1);
+      // To everyone else the song does not exist, not even its title.
+      const stranger = { kind: 'user', userId: 'usr_stranger', role: 'member' } as const;
+      for (const principal of [ANONYMOUS, stranger]) {
+        expect(await workHit(repo, principal, work)).toBeNull();
+        const page = { limit: 20, cursor: null };
+        expect(await searchCatalog(repo, principal, work.title, page)).toMatchObject({
+          items: [],
+          nextCursor: null,
+        });
+      }
+      const mine = await searchCatalog(repo, owner, work.title, { limit: 20, cursor: null });
+      expect('items' in mine && mine.items.map((i) => i.work.id)).toContain(work.id);
 
       // Declaring redistributable rights does not help: the service and the database refuse.
       const rights = { ...job.target.rights, lyrics: 'licensed', chart: 'licensed' } as const;

@@ -104,3 +104,30 @@ test('links that cannot be imported are explained', async ({ page }) => {
   await paste(page, 'https://www.youtube.com/watch?v=unavailable');
   await expect(page.getByTestId('import-status')).toContainText('無法匯入');
 });
+
+test('a private song is unknown to everyone else', async ({ page }) => {
+  await openUploads(page);
+  const title = '合成測試歌曲';
+  const find = async () => {
+    const response = await page.request.get(`/api/v1/search?q=${encodeURIComponent(title)}`);
+    return (await response.json()) as {
+      data: { items: { work: { id: string }; recordings: { id: string }[] }[] };
+    };
+  };
+  const [hit] = (await find()).data.items;
+  if (hit === undefined) throw new Error('the owner cannot find the song');
+  const paths = [
+    `/api/v1/works/${hit.work.id}`,
+    ...hit.recordings.map((r) => `/api/v1/recordings/${r.id}`),
+  ];
+  expect(paths).toHaveLength(2);
+  for (const path of paths) expect((await page.request.get(path)).status()).toBe(200);
+
+  await page.context().clearCookies();
+  expect((await find()).data.items).toEqual([]);
+  for (const path of paths) {
+    const response = await page.request.get(path);
+    expect(response.status()).toBe(404);
+    expect(await response.text()).not.toContain(title);
+  }
+});

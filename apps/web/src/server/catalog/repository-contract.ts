@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogRepository } from './repository';
+import { ANONYMOUS } from '../access';
 import { normalizeSearchText } from './search-text';
 
 /**
@@ -106,7 +107,7 @@ export function describeCatalogRepositoryContract(
       ['奇異恩典', ['work_pd_amazing_grace']],
       ['zzz-not-there', []],
     ])('search %j finds %j', async (query, expected) => {
-      const result = await getRepo().searchWorks(normalizeSearchText(query), {
+      const result = await getRepo().searchWorks(normalizeSearchText(query), ANONYMOUS, {
         limit: 10,
         offset: 0,
       });
@@ -116,11 +117,11 @@ export function describeCatalogRepositoryContract(
     it('pages search results without overlap', async () => {
       const repo = getRepo();
       const q = normalizeSearchText('示範');
-      const first = await repo.searchWorks(q, { limit: 1, offset: 0 });
-      const second = await repo.searchWorks(q, { limit: 1, offset: 1 });
+      const first = await repo.searchWorks(q, ANONYMOUS, { limit: 1, offset: 0 });
+      const second = await repo.searchWorks(q, ANONYMOUS, { limit: 1, offset: 1 });
       expect(first.hasMore).toBe(true);
       expect(first.works[0]?.id).not.toBe(second.works[0]?.id);
-      const all = await repo.searchWorks(q, { limit: 50, offset: 0 });
+      const all = await repo.searchWorks(q, ANONYMOUS, { limit: 50, offset: 0 });
       expect(all.hasMore).toBe(false);
       expect(all.works.slice(0, 2).map((w) => w.id)).toEqual([
         first.works[0]?.id,

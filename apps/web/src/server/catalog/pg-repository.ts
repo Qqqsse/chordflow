@@ -1,3 +1,4 @@
+import { REDISTRIBUTABLE_RIGHTS } from '@chordflow/chart-schema';
 import type {
   Arrangement,
   ArrangementRecordingCompatibility,
@@ -7,7 +8,8 @@ import type {
   SourceReference,
   Work,
 } from '@chordflow/chart-schema';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { isAdmin, type Principal } from '../access';
 import type { Database } from '../db/client';
 import * as t from '../db/schema';
 import type { CatalogRepository } from './repository';
@@ -67,6 +69,31 @@ function toSource(row: typeof t.sourceReferences.$inferSelect): SourceReference 
 }
 
 export function createPgCatalog(db: Database): CatalogRepository {
+  /**
+   * `canViewArrangement` as SQL, for at least one arrangement of the work. The
+   * integration suite checks both against each other for every combination.
+   */
+  const workVisibleTo = (reader: Principal): SQL | undefined => {
+    if (isAdmin(reader)) return undefined;
+    const { visibility, ownerUserId, rightsLyrics, rightsChart } = t.arrangements;
+    const redistributable = [...REDISTRIBUTABLE_RIGHTS];
+    const shown = and(
+      inArray(visibility, reader.kind === 'user' ? ['public', 'shared'] : ['public']),
+      inArray(rightsLyrics, redistributable),
+      inArray(rightsChart, redistributable),
+    );
+    return exists(
+      db
+        .select({ one: sql`1` })
+        .from(t.arrangements)
+        .where(
+          and(
+            eq(t.arrangements.workId, t.works.id),
+            reader.kind === 'user' ? or(eq(ownerUserId, reader.userId), shown) : shown,
+          ),
+        ),
+    );
+  };
   const loadWork = async (id: string): Promise<Work | null> => {
     const [row] = await db.select().from(t.works).where(eq(t.works.id, id));
     if (!row) return null;
@@ -262,13 +289,13 @@ export function createPgCatalog(db: Database): CatalogRepository {
         .orderBy(asc(t.recordings.id));
       return Promise.all(rows.map((r) => loadRecording(r.recording)));
     },
-    async searchWorks(query, page) {
+    async searchWorks(query, reader, page) {
       if (query === '') return { works: [], hasMore: false };
       const pattern = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
       const rows = await db
         .select({ id: t.works.id })
         .from(t.works)
-        .where(sql`${t.works.searchText} like ${pattern}`)
+        .where(and(sql`${t.works.searchText} like ${pattern}`, workVisibleTo(reader)))
         .orderBy(
           sql`strpos(${t.works.searchText}, ${query})`,
           sql`${t.works.title} collate "C"`,
