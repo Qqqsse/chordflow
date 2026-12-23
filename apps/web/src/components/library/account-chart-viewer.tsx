@@ -14,7 +14,7 @@ const SAVE_DELAY_MS = 800;
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 const SAVE_LABEL: Readonly<Record<SaveStatus, string>> = {
-  idle: '你的看譜設定會自動儲存到帳號。',
+  idle: '你的看譜設定會自動儲存。',
   saving: '儲存中…',
   saved: '看譜設定已儲存。',
   error: '無法儲存看譜設定，稍後會再試。',

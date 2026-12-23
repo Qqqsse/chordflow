@@ -1,22 +1,20 @@
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
 import { InvitationAdmin } from '@/components/account/invitation-admin';
-import { getSessionUser } from '@/server/auth/principal';
+import { isSignInHidden, requirePageUser } from '@/server/auth/page-access';
 
 export const metadata: Metadata = { title: '管理' };
 export const dynamic = 'force-dynamic';
 
 export default async function AdminPage() {
-  const user = await getSessionUser(await headers());
-  if (user === null) redirect('/login');
+  const user = await requirePageUser();
   if (user.role !== 'admin') {
     return <p role="alert">只有管理員可以使用這個頁面。</p>;
   }
+  const signInHidden = isSignInHidden();
   return (
     <section aria-labelledby="admin-title" className="space-y-6">
       <h1 id="admin-title" className="text-2xl font-bold">
-        管理：邀請
+        {signInHidden ? '管理' : '管理：邀請'}
       </h1>
       <ul className="space-y-1">
         <li>
@@ -30,7 +28,7 @@ export default async function AdminPage() {
           </a>
         </li>
       </ul>
-      <InvitationAdmin />
+      {!signInHidden && <InvitationAdmin />}
     </section>
   );
 }

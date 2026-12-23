@@ -1,15 +1,12 @@
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
 import { GenerateForm } from '@/components/jobs/generate-form';
-import { getSessionUser } from '@/server/auth/principal';
+import { requirePageUser } from '@/server/auth/page-access';
 
 export const metadata: Metadata = { title: '產生和弦譜草稿' };
 export const dynamic = 'force-dynamic';
 
 export default async function GeneratePage() {
-  const user = await getSessionUser(await headers());
-  if (user === null) redirect('/login');
+  const user = await requirePageUser();
   if (user.role !== 'admin') return <p role="alert">只有管理員可以使用這個頁面。</p>;
   return (
     <section aria-labelledby="generate-title" className="space-y-4">

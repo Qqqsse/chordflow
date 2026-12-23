@@ -16,7 +16,7 @@ export interface AccountState {
   /** False in demo mode (no account endpoints). */
   accountsEnabled: boolean;
   user: AccountUser | null;
-  /** Single-person installation without sign-in (ADR-005): there is nothing to sign out of. */
+  /** Single-person installation without sign-in (ADR-005): sign-in and sign-out are hidden. */
   localOwner: boolean;
   /** IndexedDB namespace for offline charts: per account, or the guest namespace. */
   offlineNamespace: string;

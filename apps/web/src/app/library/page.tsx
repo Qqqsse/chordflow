@@ -1,15 +1,12 @@
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
 import { LibraryLists } from '@/components/library/library-lists';
-import { getSessionUser } from '@/server/auth/principal';
+import { requirePageUser } from '@/server/auth/page-access';
 
 export const metadata: Metadata = { title: '我的譜庫' };
 export const dynamic = 'force-dynamic';
 
 export default async function LibraryPage() {
-  const user = await getSessionUser(await headers());
-  if (user === null) redirect('/login');
+  await requirePageUser();
   return (
     <section aria-labelledby="library-title" className="space-y-4">
       <h1 id="library-title" className="text-2xl font-bold">

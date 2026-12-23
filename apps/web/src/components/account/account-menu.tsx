@@ -6,6 +6,7 @@ export function AccountMenu() {
   const account = useAccount();
   if (account.status === 'loading' || !account.accountsEnabled) return null;
   if (account.user === null) {
+    if (account.localOwner) return null;
     return (
       <a href="/login" className="ml-auto text-ink-muted hover:text-ink">
         登入
