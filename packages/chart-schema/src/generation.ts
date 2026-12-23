@@ -54,7 +54,7 @@ export const GenerationInputSchema = z.discriminatedUnion('kind', [
       .min(1)
       .max(MAX_REFERENCE_LYRICS_LENGTH)
       .refine((text) => text.split('\n').length <= MAX_REFERENCE_LYRICS_LINES, {
-        message: `at most ${String(MAX_REFERENCE_LYRICS_LINES)} lines`,
+        error: `at most ${String(MAX_REFERENCE_LYRICS_LINES)} lines`,
       }),
     language: LanguageTagSchema,
     /** Concert key hint for the processor; `null` lets it choose. */
@@ -202,11 +202,11 @@ export const QualityReportSchema = z
   })
   .refine((report) => report.analysis !== 'synthetic_mock' || report.overallConfidence === null, {
     path: ['overallConfidence'],
-    message: 'synthetic drafts have no measured confidence; use null',
+    error: 'synthetic drafts have no measured confidence; use null',
   })
   .refine((report) => report.llm.calls <= report.llm.maxCalls, {
     path: ['llm', 'calls'],
-    message: 'calls exceed the per-job maximum',
+    error: 'calls exceed the per-job maximum',
   });
 export type QualityReport = z.infer<typeof QualityReportSchema>;
 

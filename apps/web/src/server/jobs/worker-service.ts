@@ -385,8 +385,7 @@ export async function failJob(
   return db.transaction(async (tx) => {
     const row = await lockJob(tx, jobId);
     if (
-      row !== null &&
-      row.releasedLeaseToken === request.leaseToken &&
+      row?.releasedLeaseToken === request.leaseToken &&
       row.errorCode === request.error.code &&
       (row.state === 'queued' || row.state === 'failed_terminal')
     ) {
