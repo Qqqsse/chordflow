@@ -22,7 +22,7 @@ chordflow 是給吉他自彈自唱用的和弦譜工具，介面預設繁體中�
 
 - 看譜：移調、移調夾（兩種模式）、羅馬級數／Nashville、指法圖、自動捲動與分頁、離線 PWA。
 - 曲庫：作品／錄音／編曲分開，修訂不可變，交易式發布，依素材分別記錄權利。
-- 邀請制帳號。
+- 邀請制帳號（現階段只有擁有者使用，登入與邀請畫面暫時隱藏；ADR-005）。
 - 非同步的 AI 和弦譜生成管線：CPU mock，以及從 WAV 辨識和弦的 `baseline`（numpy）；學習式模型留到 M8-3 之後。
 
 ## 2. Milestone 狀態
@@ -181,26 +181,27 @@ Docker Compose 的完整步驟見 `docs/local-deployment.md`。
 
 ### 環境變數
 
-| 變數                                          | 用途                                                                   |
-| --------------------------------------------- | ---------------------------------------------------------------------- |
-| `CHORDFLOW_DATA_MODE`                         | `demo`（預設）或 `database`                                            |
-| `DATABASE_URL`                                | 資料庫模式必填                                                         |
-| `APP_BASE_URL`                                | 同源檢查（CSRF）與 cookie 設定的基準                                   |
-| `BETTER_AUTH_SECRET`                          | 資料庫模式必填，≥ 32 字元                                              |
-| `TRUST_PROXY`                                 | 只在反向代理會覆寫 `X-Forwarded-For` 時設為 `true`                     |
-| `WORKER_TOKEN`、`WORKER_TOKEN_PREVIOUS`       | worker API 憑證（≥ 32 字元）；後者供輪替用；未設定時 worker API 回 503 |
-| `JOB_RETRY_BASE_SECONDS`                      | 重試退避的基準秒數（預設 10）                                          |
-| `WORKER_API_BASE_URL`、`WORKER_ID`            | worker 連線設定                                                        |
-| `WORKER_LEASE_SECONDS`、`WORKER_ARTIFACT_DIR` | worker 租約長度、artifact 目錄                                         |
-| `WORKER_LLM_MAX_CALLS`                        | 每個任務的審查器呼叫上限（目前只有假審查器）                           |
-| `WORKER_STAGE_DELAY_SECONDS`                  | 每階段延遲，只在 e2e 用來觀察進度                                      |
-| `AUTH_SIGN_IN_PER_MINUTE`                     | 密碼登入每分鐘次數上限（預設 10；e2e 設為 100）                        |
-| `TEST_DATABASE_URL`                           | 啟用 PostgreSQL 整合測試與資料庫模式 Playwright（**會清空該資料庫**）  |
-| `CHORDFLOW_ALLOW_DESTRUCTIVE_RESET=yes`       | `db:reset-test` 的安全閥                                               |
-| `GITLEAKS_IMAGE`                              | `pnpm secrets:check` 使用的映像（沙盒可改用 mirror.gcr.io）            |
-| `AUDIO_UPLOAD_DIR`、`AUDIO_UPLOAD_ROLES`      | 音訊上傳的私有儲存位置（絕對路徑；空白＝不能上傳）、可上傳的角色       |
-| `AUDIO_UPLOAD_MAX_BYTES` 等                   | 上傳上限、長度、配額、保留天數，見 `docs/audio-sources.md`             |
-| `SITE_CONTACT`                                | 使用條款頁的聯絡方式（選填）                                           |
+| 變數                                          | 用途                                                                        |
+| --------------------------------------------- | --------------------------------------------------------------------------- |
+| `CHORDFLOW_DATA_MODE`                         | `demo`（預設）或 `database`                                                 |
+| `DATABASE_URL`                                | 資料庫模式必填                                                              |
+| `APP_BASE_URL`                                | 同源檢查（CSRF）與 cookie 設定的基準                                        |
+| `BETTER_AUTH_SECRET`                          | 資料庫模式必填，≥ 32 字元                                                   |
+| `TRUST_PROXY`                                 | 只在反向代理會覆寫 `X-Forwarded-For` 時設為 `true`                          |
+| `WORKER_TOKEN`、`WORKER_TOKEN_PREVIOUS`       | worker API 憑證（≥ 32 字元）；後者供輪替用；未設定時 worker API 回 503      |
+| `JOB_RETRY_BASE_SECONDS`                      | 重試退避的基準秒數（預設 10）                                               |
+| `WORKER_API_BASE_URL`、`WORKER_ID`            | worker 連線設定                                                             |
+| `WORKER_LEASE_SECONDS`、`WORKER_ARTIFACT_DIR` | worker 租約長度、artifact 目錄                                              |
+| `WORKER_LLM_MAX_CALLS`                        | 每個任務的審查器呼叫上限（目前只有假審查器）                                |
+| `WORKER_STAGE_DELAY_SECONDS`                  | 每階段延遲，只在 e2e 用來觀察進度                                           |
+| `AUTH_SIGN_IN_PER_MINUTE`                     | 密碼登入每分鐘次數上限（預設 10；e2e 設為 100）                             |
+| `LOCAL_OWNER_MODE`                            | `true`：單人本機使用，免登入並隱藏登入與邀請畫面（只限 localhost；ADR-005） |
+| `TEST_DATABASE_URL`                           | 啟用 PostgreSQL 整合測試與資料庫模式 Playwright（**會清空該資料庫**）       |
+| `CHORDFLOW_ALLOW_DESTRUCTIVE_RESET=yes`       | `db:reset-test` 的安全閥                                                    |
+| `GITLEAKS_IMAGE`                              | `pnpm secrets:check` 使用的映像（沙盒可改用 mirror.gcr.io）                 |
+| `AUDIO_UPLOAD_DIR`、`AUDIO_UPLOAD_ROLES`      | 音訊上傳的私有儲存位置（絕對路徑；空白＝不能上傳）、可上傳的角色            |
+| `AUDIO_UPLOAD_MAX_BYTES` 等                   | 上傳上限、長度、配額、保留天數，見 `docs/audio-sources.md`                  |
+| `SITE_CONTACT`                                | 使用條款頁的聯絡方式（選填）                                                |
 
 ## 7. 品質閘門（推送前全部要跑）
 
@@ -327,6 +328,7 @@ docker compose --env-file .env.example --profile worker --profile tools config -
 - repo 公開：選擇「開新的公開 repo」——改寫歷史把個人信箱換成 noreply 後推到新的 `Qqqsse/chordflow`，原 repo 改名為私人的 `Qqqsse/chordflow-archive`（保留 PR #1～#10 與 CI 紀錄）（2026-11-18）。
 - `main` 分支保護：必須經 PR、web／worker／compose／security 四個 CI job 通過，不需要 review 核准（單人專案），禁止強制推送與刪除，管理員也適用（2026-11-18）。
 - ADR-005：單人本機使用免登入（`LOCAL_OWNER_MODE`，只限 localhost），見 `docs/security-and-rights.md`（2026-12-19）。
+  現階段登入功能暫時隱藏，程式與權限檢查保留；SPEC 與 AGENTS 已依此修改（2026-12-23）。
 - ADR-006（已接受）：個人匯入的譜完成後直接打開、聲明改為按下按鈕即同意、開譜套用建議 capo，見 `docs/personal-url-import.md`（2026-12-23）。
 
 待擁有者決定的事項見 `docs/agent-handoff.md`「待擁有者決定」。

@@ -42,7 +42,7 @@ A milestone is *done* only when its own acceptance criteria pass, unit/contract 
 - Search local catalog by title, aliases, artist and version. Reuse existing charts instead of reprocessing a song. Song identity and recording identity must not be conflated.
 - Persist catalog, revisions, sources and rights metadata in PostgreSQL. Support mock/demo mode when DB is unavailable.
 - Continuous scrolling and paginated/column reading modes. Player preferences. Offline access for explicitly saved charts.
-- Private/invitation-oriented access; admin can manage/import/edit a basic chart. AI drafts must not automatically become verified public charts.
+- Private access; admin can manage/import/edit a basic chart. **Current phase (owner decision, 2026-12-23):** the owner is the only user, so sign-in and invitations are hidden (see §12). AI drafts must not automatically become verified public charts.
 - Local Docker installation with separable services, secure reverse-proxy compatibility, health checks and backup/restore instructions.
 
 ### AI integration (P1 foundation; P2 real GPU)
@@ -106,7 +106,7 @@ Prefer **pnpm workspaces** (no requirement for Turborepo). Use PostgreSQL with *
 ### Initial networking assumptions
 
 - Operator has a PPPoE fixed public IP (per user), DuckDNS, already uses Tailscale and hosts other services. Do not presume this app owns 80/443 or the public IP's reverse proxy.
-- Default local profile: `localhost` (optionally LAN/Tailscale), with authentication.
+- Default local profile: `localhost`. The owner's single-person installation runs without sign-in (ADR-005) and must stay reachable from that computer only; LAN/Tailscale access requires authentication.
 - Public HTTPS: attach a hostname (e.g. user-provided DuckDNS subdomain) to an **existing** reverse proxy, not an arbitrary hardcoded domain. Route by host name to `web` internal port; certificate/HTTPS termination owned by proxy.
 - Existing scripts that maintain PPPoE are out of scope. Do not modify Windows networking, router config, or existing hosted projects.
 - Use trustworthy reverse-proxy header handling and documented `trusted origin` config, secure cookies, CSRF defenses, rate limits and identity checks. Never expose `/admin`, job pull APIs, model/artifact paths anonymously.
@@ -374,7 +374,7 @@ Scoring (configurable): harmonic correctness is a **hard constraint**; then barr
 - Landing: input **song title / artist / source URL**; do not automatically start GPU job based only on an unverified URL.
 - Search results: clearly show Work, Recording (studio/live/cover), Arrangement (original/simplified), verified/suggested compatibility and whether chart exists. Primary CTA opens available chart immediately.
 - Chart page: title/artist/version, key, capo, transpose ±, displayed shape vs sounding pitch, Nashville/Roman toggle, font size, continuous/page modes, autoscroll controls, diagram drawer/popover, offline-save action.
-- Private invited-user login, favorites, recent charts and explicit offline library; admin: basic import, revision review/publish and job status.
+- Private invited-user login (hidden in the current single-user phase, §12), favorites, recent charts and explicit offline library; admin: basic import, revision review/publish and job status.
 - Source/rights labels and link to external embedded player where permitted. Never auto-embed hidden players for analysis.
 
 ### Rendering and responsive behavior
@@ -540,6 +540,7 @@ Maintain a small licensed, manually checked benchmark suite (not necessarily com
 
 ## 12. Authentication, privacy, security and rights
 
+- **Current phase (owner decision, 2026-12-23): the owner is the only user and sign-in is hidden.** With `LOCAL_OWNER_MODE=true` (localhost only, ADR-005) the UI offers no sign-in, sign-out or invitations. The accounts code, its tests and every server-side authorization check stay, because the rest of this section applies again as soon as anyone else, or any other device, gets access (`LOCAL_OWNER_MODE=false`).
 - Private initial deployment; optional guest/demo mode must expose only synthetic/licensed demo content. Invitation-only accounts for friends. Define `visitor`, `member`, `admin` roles; authenticated owners can see private drafts.
 - Use a maintained authentication solution compatible with Next App Router and PostgreSQL, with secure password hashing (Argon2id or comparable), secure HTTP-only same-site cookies, session expiration, CSRF defenses and authorization checks **server-side**. Avoid building custom cryptography. Bootstrap first admin through an explicit local CLI/one-time setup flow, not default shared passwords.
 - Central per-user/API/IP rate limiting; AI job quotas (admin overrides), global GPU concurrency limits, input size and duration limits and signed artifact access. Protect all worker routes with dedicated credentials.
@@ -720,7 +721,7 @@ For **every** Claude Code cloud session:
 - [ ] Catalog can distinguish different singers' recordings and shared arrangements.
 - [ ] Duplicate chart requests reuse existing chart; generated jobs do not block browsing.
 - [ ] Local Compose web/db works; backup and migration path documented.
-- [ ] Private login required for personal/user-generated data and protected routes.
+- [ ] Private login required for personal/user-generated data and protected routes, except in the single-person localhost installation (§12, ADR-005), where other origins and hosts are still refused.
 - [ ] Build, TS unit, browser, contract, Python mock and migration suites reported accurately.
 - [ ] Repo has LICENSE, README, AGENTS, `.env.example`, CI and no secrets/copyrighted media.
 

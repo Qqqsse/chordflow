@@ -2,6 +2,7 @@
 
 ## 帳號與身分驗證
 
+- 現階段登入與邀請畫面是隱藏的（下方 ADR-005）；以下規則在 `LOCAL_OWNER_MODE=false` 時適用，程式與測試都保留。
 - **邀請制**：沒有公開註冊（better-auth 的 sign-up 端點已停用）。第一位管理員只能用本機 CLI
   `pnpm admin:create` 建立一次；之後的會員與管理員都透過 `/admin` 產生的邀請連結。
 - **邀請碼**：32 bytes 隨機值，只在建立時顯示一次；資料庫只存 SHA-256 雜湊。7 天有效、只能用一次
@@ -85,7 +86,10 @@ SPEC §12 要求登入。擁有者目前只有自己在同一台電腦上使用�
   不會默默放行。Compose 的 port 也只綁 `127.0.0.1`。
 - **每個請求都檢查**：`Host`（與 `X-Forwarded-Host`）必須等於 `APP_BASE_URL` 的主機，擋下 DNS rebinding 與代理；
   其他網站以子資源方式載入時視為未登入；寫入仍需同源 `Origin`。
-- **改回登入**：設 `LOCAL_OWNER_MODE=false` 後執行 `admin:create`，原本的擁有者帳號會加上 email 與密碼，譜都保留。
+- **登入功能暫時隱藏**（擁有者 2026-12-23）：開啟這個模式時，畫面沒有登入、登出與邀請；`/login`、`/invite` 會回首頁，
+  `/admin` 不顯示邀請管理；用別的位址（例如 `127.0.0.1`）開需要擁有者的頁面，會導向 `APP_BASE_URL`。
+  隱藏只影響畫面：帳號程式、API 與伺服器端權限檢查都保留，不是擁有者的請求仍然會被拒絕。
+- **改回登入**：設 `LOCAL_OWNER_MODE=false` 後登入與邀請畫面會重新出現；再執行 `admin:create`，原本的擁有者帳號會加上 email 與密碼，譜都保留。
   開放給手機、區網、Tailscale 或其他人之前必須先這樣做。
 - 實作：`apps/web/src/server/auth/local-owner.ts`；測試：`local-owner.test.ts`、`auth.integration.ts`、
-  `e2e-db/local-owner.spec.ts`。
+  `e2e-db/local-owner.spec.ts`。畫面的隱藏規則集中在 `apps/web/src/server/auth/page-access.ts`。

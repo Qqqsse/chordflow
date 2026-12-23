@@ -37,6 +37,8 @@ docker compose --profile tools run --rm migrate pnpm db:seed-demo  # （選用�
 docker compose up -d web
 ```
 
+以下帳號步驟只適用於需要登入的安裝；擁有者自用的個人模式不需要（見下方「個人模式」）。
+
 第一位管理員只能用本機 CLI 建立一次（之後的管理員與會員都透過邀請）。密碼不要寫進指令列歷史：
 
 ```sh
@@ -72,8 +74,8 @@ docker compose --profile worker up -d worker
 ### 個人模式（擁有者自用）
 
 擁有者的私有 repo 有一鍵啟動腳本與 Compose 疊加檔，會一起啟動匯入器與 `baseline` worker，見
-`docs/personal-url-import.md`。啟動後一樣開 `http://localhost:3000`，不需要登入
-（ADR-005）；**要讓其他裝置連線前，先設 `LOCAL_OWNER_MODE=false`**。
+`docs/personal-url-import.md`。啟動後一樣開 `http://localhost:3000`，不需要登入，
+畫面也不會出現登入與邀請（ADR-005）；**要讓其他裝置連線前，先設 `LOCAL_OWNER_MODE=false`**，登入功能就會恢復。
 
 ## 主機說明
 

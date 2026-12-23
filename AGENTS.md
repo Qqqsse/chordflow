@@ -48,6 +48,9 @@ docker compose --env-file .env.example config -q   # 只需 Docker CLI，不需 
 - 公開 repo 不做媒體下載（不可對使用者 URL 執行 `yt-dlp`，不加入任何下載器相依）。公開 URL 不等於可以分析音訊的授權。
   唯一例外是 ADR-004 的個人模式（`docs/personal-url-import.md`）：下載器只在私有 repo `chordflow-personal`，
   公開 repo 只有預設關閉、管理員限定的匯入器用戶端；測試與 CI 不連到 YouTube。
+- 現階段只有擁有者一人使用，**登入功能暫時隱藏**（擁有者 2026-12-23 決定，SPEC §12、ADR-005）：個人模式（`LOCAL_OWNER_MODE=true`）的
+  畫面不出現登入、登出、帳號或邀請，新功能也不要要求登入。登入程式、測試與伺服器端權限檢查都要保留，不可刪除或略過；
+  開放給其他裝置或其他人之前必須改回 `LOCAL_OWNER_MODE=false`。
 - 測試與 CI 不呼叫付費 API（Vertex／OpenAI）。雲端 session 不安裝 CUDA、不下載模型。
 - 產品 UI 文字預設為繁體中文（`zh-TW`）；程式識別字、JSON key 與 API 路徑使用英文。
 - 不加入 GPL／AGPL 程式碼或相依套件（ChordSheetJS 僅供參考）。執行 `pnpm licenses:check`。
