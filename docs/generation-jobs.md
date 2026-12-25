@@ -71,6 +71,12 @@ created → validated → queued → leased → running → draft_ready → need
   `ai_draft` 修訂（狀態 `needs_review`）與 manifest。完成內容的摘要會被保存：重送相同內容回傳相同結果
   （`replayed: true`），不會產生第二份修訂；不同內容回 `409`。驗證失敗時任務直接 `failed_terminal`
   （`ARTIFACT_VALIDATION_FAILED`），回 `422` 並附上 issues，不會留下任何修訂。
+- `draft.timing`（契約 1.3.0，可省略）：每個和弦在這份錄音中的起訖毫秒。只有 `audio` 分析可以附；和弦 id 必須存在、
+  依時間遞增且不超過錄音長度。個人匯入的任務會在同一個交易建立 `recordings`、`arrangement_recordings`
+  （`exact_audio_match`）與 `recording_syncs`；其他任務目前只驗證、不保存。
+
+處理器有兩種：`mock`（下述，合成輸出）與 `baseline`（從授權音訊辨識和弦，見 `docs/chord-recognition.md`）。
+worker 只領取自己支援的處理器的任務（`WORKER_PROCESSOR_MODE`）。
 
 ## CPU mock 處理流程（`services/ai-worker`）
 
@@ -87,6 +93,7 @@ created → validated → queued → leased → running → draft_ready → need
 | `llm_reviewer`           | `disabled` 或測試用 `fake`（見下）                                               |
 | `draft_producer`         | 產生品質報告與 manifest                                                          |
 
+- `draft.timing.vocalActivity`（契約 1.4.0，可省略）：每 `stepMs` 毫秒一個 0–100 的相對值，表示有多像歌聲，只用來對齊歌詞。
 - 空行分段；重複出現的段落視為副歌。歌詞會轉成 NFC、去除控制字元。
 - **不捏造信心值**：mock 的 `overallConfidence` 一律為 `null`，契約也禁止 `synthetic_mock` 帶信心值；
   每個段落都有一個 `synthetic_output` 標記，審查頁顯示「合成草稿，未經音訊分析」。
@@ -105,6 +112,7 @@ v1 只有 `disabled` 與 `fake`。`fake` 是決定性的假審查器：針對規
 
 `/admin/jobs/{id}`：草稿譜面（被標記的和弦或行以虛線框出）、待確認清單、審查建議、處理階段、artifacts 與狀態紀錄。
 
+- 個人匯入（ADR-006，`docs/personal-url-import.md`）沒有這一步：完成後直接轉為 `published`，只有擁有者看得到。
 - **發布這份草稿**：走既有的交易式發布（權利檢查）；任務轉為 `published`。
 - **以 ChordPro 修改**：把草稿匯出成 ChordPro，修改後另存為新的修訂（`parentRevisionId` 指向草稿），再發布該修訂。
   只能發布草稿本身或由它衍生的修訂。

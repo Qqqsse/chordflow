@@ -29,6 +29,8 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
 COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
+# Not part of the standalone output: the offline service worker and the icon.
+COPY --from=build --chown=node:node /repo/apps/web/public ./apps/web/public
 # Private audio upload store; a new named volume mounted here inherits this ownership.
 RUN mkdir -p /var/lib/chordflow/audio-uploads && chown node:node /var/lib/chordflow/audio-uploads
 USER node

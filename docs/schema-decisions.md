@@ -51,6 +51,7 @@ issue 帶有穩定的 `ValidationIssueCode`（`SCHEMA_INVALID`、`ANCHOR_OUT_OF_
 - 遞增檢查是逐軌的（和弦開始時間不遞減；同一行內的歌詞開始時間不遞減）。不同軌之間可以重疊；
   同一軌的和弦區間只要開始時間有序，也可以重疊。
 - 檢查 `recordingDurationMs` 邊界前會先套用 `offsetMs`。
+- 1.1.0：可省略的 `vocalActivity`（人聲活動的相對值），用來對齊歌詞，不是人聲偵測結果。
 
 ## 曲庫領域
 

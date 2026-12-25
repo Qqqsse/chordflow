@@ -5,6 +5,8 @@ import {
   ArrangementAuditDataSchema,
   ArrangementDetailSchema,
   ArrangementSettingsRequestSchema,
+  ChartLyricsDataSchema,
+  ChartLyricsRequestSchema,
   ChordProImportDataSchema,
   ChordProImportRequestSchema,
   InvitationAcceptRequestSchema,
@@ -53,6 +55,7 @@ import {
 } from './library';
 import {
   AUDIO_FORMATS,
+  AudioImportRequestSchema,
   AudioUploadBlockDataSchema,
   AudioUploadDataSchema,
   AudioUploadListDataSchema,
@@ -90,12 +93,15 @@ const COMPONENTS = {
   ArrangementSettingsRequest: ArrangementSettingsRequestSchema,
   NewRevisionRequest: NewRevisionRequestSchema,
   NewRevisionResponse: envelopeOf(NewRevisionDataSchema),
+  ChartLyricsRequest: ChartLyricsRequestSchema,
+  ChartLyricsResponse: envelopeOf(ChartLyricsDataSchema),
   PublishRequest: PublishRequestSchema,
   PublishResponse: envelopeOf(PublishDataSchema),
   InvitationCreateRequest: InvitationCreateRequestSchema,
   InvitationCreatedResponse: envelopeOf(InvitationCreatedDataSchema),
   InvitationAcceptRequest: InvitationAcceptRequestSchema,
   GenerationJobCreateRequest: GenerationJobCreateRequestSchema,
+  AudioImportRequest: AudioImportRequestSchema,
   GenerationJobCreatedResponse: envelopeOf(GenerationJobCreatedDataSchema),
   GenerationJobResponse: envelopeOf(GenerationJobDataSchema),
   GenerationJobListResponse: envelopeOf(GenerationJobListDataSchema),
@@ -334,6 +340,23 @@ export function buildOpenApi(): Json {
             200: okResponse('PublishResponse'),
             ...WRITE_ERRORS,
             422: errorResponse('PUBLISH_REJECTED'),
+          },
+        },
+      },
+      '/arrangements/{id}/lyrics': {
+        put: {
+          summary:
+            'Personal charts only (admin, ADR-007): find, set, shift or remove lyrics; publishes a new revision',
+          parameters: [idParam('id', 'Arrangement id')],
+          requestBody: jsonBody('ChartLyricsRequest'),
+          responses: {
+            200: okResponse('ChartLyricsResponse'),
+            ...WRITE_ERRORS,
+            404: errorResponse('ARRANGEMENT_NOT_FOUND or LYRICS_NOT_FOUND'),
+            409: errorResponse('REVISION_CONFLICT'),
+            422: errorResponse('VALIDATION_FAILED or LYRICS_NOT_SUPPORTED'),
+            502: errorResponse('LYRICS_LOOKUP_FAILED'),
+            503: errorResponse('SERVICE_UNAVAILABLE (no importer configured)'),
           },
         },
       },
@@ -669,6 +692,24 @@ export function buildOpenApi(): Json {
             200: okResponse('AudioUploadResponse'),
             ...WRITE_ERRORS,
             404: errorResponse('UPLOAD_NOT_FOUND'),
+          },
+        },
+      },
+      '/audio-imports': {
+        post: {
+          summary:
+            'Personal mode (ADR-004): import one YouTube video through the private importer as private audio (admin; 503 unless configured). Responds when the import is done, which can take minutes.',
+          requestBody: jsonBody('AudioImportRequest'),
+          responses: {
+            201: okResponse('AudioUploadResponse', 'Created'),
+            ...WRITE_ERRORS,
+            409: errorResponse('QUOTA_EXCEEDED (storage quota)'),
+            422: errorResponse(
+              'VALIDATION_FAILED (missing or outdated declaration), URL_NOT_SUPPORTED, SOURCE_UNAVAILABLE or SOURCE_TOO_LONG',
+            ),
+            429: errorResponse('RATE_LIMITED'),
+            502: errorResponse('IMPORT_FAILED'),
+            503: errorResponse('SERVICE_UNAVAILABLE (importer or upload storage not configured)'),
           },
         },
       },

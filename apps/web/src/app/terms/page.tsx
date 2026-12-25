@@ -4,6 +4,7 @@ import {
   PLATFORM_TERMS,
   UPLOAD_DECLARATIONS,
 } from '@/lib/rights-declaration';
+import { isSignInHidden } from '@/server/auth/page-access';
 
 export const metadata: Metadata = { title: '使用條款' };
 // SITE_CONTACT is read when the page is served, not when the image is built.
@@ -22,8 +23,12 @@ export default function TermsPage() {
       <blockquote className="border-l-4 border-border pl-4">
         {UPLOAD_DECLARATIONS[CURRENT_UPLOAD_DECLARATION]}
       </blockquote>
-      <h2 className="text-lg font-semibold">聯絡管理員</h2>
-      <p>{contact === '' ? '請聯絡邀請你加入的管理員。' : `聯絡方式：${contact}`}</p>
+      {(contact !== '' || !isSignInHidden()) && (
+        <>
+          <h2 className="text-lg font-semibold">聯絡管理員</h2>
+          <p>{contact === '' ? '請聯絡邀請你加入的管理員。' : `聯絡方式：${contact}`}</p>
+        </>
+      )}
     </article>
   );
 }

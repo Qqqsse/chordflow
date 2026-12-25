@@ -4,6 +4,12 @@ import { NewArrangementRequestSchema } from './api';
 import { ChartRevisionSchema } from './domain';
 import { ChartDocumentSchema, type ChartDocument } from './chart-document';
 import type { ValidationIssue } from './issues';
+import {
+  AlignedChordSchema,
+  RECORDING_SYNC_SCHEMA_VERSION,
+  VocalActivitySchema,
+  checkRecordingSyncSemantics,
+} from './recording-sync';
 import { JobErrorCodeSchema, ExternalJobStatusSchema, JobStateSchema } from './jobs';
 import {
   ChordSymbolTextSchema,
@@ -21,9 +27,14 @@ import {
  * the shared fixtures in fixtures/contracts/worker/.
  */
 
-/** Bumped on any change to the worker-facing schemas; the worker refuses other majors. */
-/** 1.1.0: `GET /worker/jobs/{id}/audio` (authorized audio download). Additive. */
-export const GENERATION_CONTRACT_VERSION = '1.1.0';
+/**
+ * Bumped on any change to the worker-facing schemas; the worker refuses other majors.
+ * 1.1.0: `GET /worker/jobs/{id}/audio` (authorized audio download).
+ * 1.2.0: `baseline` processor (chord recognition from audio).
+ * 1.3.0: optional `draft.timing` (chord times in the analysed recording).
+ * 1.4.0: optional `draft.timing.vocalActivity`. All additive.
+ */
+export const GENERATION_CONTRACT_VERSION = '1.4.0';
 
 /**
  * Headers of `GET /worker/jobs/{id}/audio`. The worker proves its lease in the
@@ -51,7 +62,7 @@ export const GenerationInputSchema = z.discriminatedUnion('kind', [
       .min(1)
       .max(MAX_REFERENCE_LYRICS_LENGTH)
       .refine((text) => text.split('\n').length <= MAX_REFERENCE_LYRICS_LINES, {
-        message: `at most ${String(MAX_REFERENCE_LYRICS_LINES)} lines`,
+        error: `at most ${String(MAX_REFERENCE_LYRICS_LINES)} lines`,
       }),
     language: LanguageTagSchema,
     /** Concert key hint for the processor; `null` lets it choose. */
@@ -66,12 +77,16 @@ export const GenerationInputSchema = z.discriminatedUnion('kind', [
 ]);
 export type GenerationInput = z.infer<typeof GenerationInputSchema>;
 
-export const PROCESSOR_MODES = ['mock'] as const;
+export const PROCESSOR_MODES = ['mock', 'baseline'] as const;
 export type ProcessorMode = (typeof PROCESSOR_MODES)[number];
 export const LLM_REVIEW_PROVIDERS = ['disabled', 'fake'] as const;
 
 export const GenerationOptionsSchema = z.strictObject({
-  /** `mock` is the CPU synthetic processor chain; GPU adapters arrive in M8. */
+  /**
+   * `mock`: CPU synthetic chain (reference lyrics, no audio evidence).
+   * `baseline`: chord recognition from authorized audio without deep learning; needs a
+   * `source_reference` input. Learned models arrive later in M8.
+   */
   processor: z.enum(PROCESSOR_MODES).default('mock'),
   /** Optional structured reviewer. Paid providers are not available in v1. */
   llmReview: z.enum(LLM_REVIEW_PROVIDERS).default('disabled'),
@@ -195,11 +210,11 @@ export const QualityReportSchema = z
   })
   .refine((report) => report.analysis !== 'synthetic_mock' || report.overallConfidence === null, {
     path: ['overallConfidence'],
-    message: 'synthetic drafts have no measured confidence; use null',
+    error: 'synthetic drafts have no measured confidence; use null',
   })
   .refine((report) => report.llm.calls <= report.llm.maxCalls, {
     path: ['llm', 'calls'],
-    message: 'calls exceed the per-job maximum',
+    error: 'calls exceed the per-job maximum',
   });
 export type QualityReport = z.infer<typeof QualityReportSchema>;
 
@@ -210,6 +225,41 @@ export const DraftDocumentSchema = ChartDocumentSchema.omit({
   revision: true,
 });
 export type DraftDocument = z.infer<typeof DraftDocumentSchema>;
+
+/**
+ * When each chord sounds in the analysed recording. Kept beside the document:
+ * the server stores it as a RecordingSync, never in the reusable chart (SPEC §4).
+ */
+export const DraftTimingSchema = z.strictObject({
+  timebase: z.literal('recording_start_ms'),
+  recordingDurationMs: z.int().min(1),
+  alignedChords: z.array(AlignedChordSchema).min(1).max(10_000),
+  vocalActivity: VocalActivitySchema.optional(),
+});
+export type DraftTiming = z.infer<typeof DraftTimingSchema>;
+
+/** Timing must come from audio, refer to chords of the draft and be ordered within the recording. */
+export function checkDraftTiming(
+  chart: ChartDocument,
+  quality: Pick<QualityReport, 'analysis'>,
+  timing: DraftTiming,
+): ValidationIssue[] {
+  if (quality.analysis !== 'audio') {
+    return [{ code: 'REFERENCE_MISMATCH', path: [], message: 'only audio analysis has timing' }];
+  }
+  return checkRecordingSyncSemantics(
+    {
+      schemaVersion: RECORDING_SYNC_SCHEMA_VERSION,
+      recordingId: 'rec_pending',
+      chartRevisionId: chart.chartRevisionId,
+      offsetMs: 0,
+      alignedLyrics: [],
+      unmatchedIntervals: [],
+      ...timing,
+    },
+    { chart },
+  );
+}
 
 // --- worker API ------------------------------------------------------------------
 
@@ -250,7 +300,11 @@ export const WorkerCompleteRequestSchema = z.strictObject({
   workerId: WorkerIdSchema,
   leaseToken: LeaseTokenSchema,
   processor: z.strictObject({ id: ProcessorIdSchema, version: ProcessorVersionSchema }),
-  draft: z.strictObject({ document: DraftDocumentSchema, quality: QualityReportSchema }),
+  draft: z.strictObject({
+    document: DraftDocumentSchema,
+    quality: QualityReportSchema,
+    timing: DraftTimingSchema.optional(),
+  }),
   artifacts: z.array(ArtifactManifestEntrySchema).min(1).max(64),
 });
 export type WorkerCompleteRequest = z.infer<typeof WorkerCompleteRequestSchema>;

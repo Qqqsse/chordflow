@@ -1,15 +1,12 @@
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
 import { ChordProImport } from '@/components/account/chordpro-import';
-import { getSessionUser } from '@/server/auth/principal';
+import { requirePageUser } from '@/server/auth/page-access';
 
 export const metadata: Metadata = { title: '匯入 ChordPro' };
 export const dynamic = 'force-dynamic';
 
 export default async function ImportPage() {
-  const user = await getSessionUser(await headers());
-  if (user === null) redirect('/login');
+  const user = await requirePageUser();
   if (user.role !== 'admin') return <p role="alert">只有管理員可以匯入。</p>;
   return (
     <section aria-labelledby="import-title" className="space-y-4">

@@ -22,7 +22,7 @@ import {
   generationJobs,
 } from '../db/jobs-schema';
 import * as t from '../db/schema';
-import { canAnalyzeUpload } from '../uploads/service';
+import { canAnalyzeUpload, isPersonalImport } from '../uploads/service';
 import { sha256Of } from './canonical';
 import {
   isUniqueViolation,
@@ -98,6 +98,20 @@ async function findReusable(
 
 async function assertSubmittable(db: Database, user: JobUser, request: GenerationJobCreateRequest) {
   const { target, input } = request;
+  if (request.options.processor === 'baseline' && input.kind !== 'source_reference') {
+    throw new ApiProblem(
+      422,
+      'VALIDATION_FAILED',
+      'The baseline processor analyses audio; submit a source_reference input',
+    );
+  }
+  if (request.options.processor === 'baseline' && request.options.llmReview !== 'disabled') {
+    throw new ApiProblem(
+      422,
+      'VALIDATION_FAILED',
+      'The baseline processor does not support a reviewer',
+    );
+  }
   if (!rightsAllowVisibility(target.rights, target.visibility)) {
     throw new ApiProblem(
       422,
@@ -126,6 +140,13 @@ async function assertSubmittable(db: Database, user: JobUser, request: Generatio
         422,
         'SOURCE_NOT_AUTHORIZED',
         'This source has no audio-analysis permission; a public link is not permission',
+      );
+    }
+    if (target.visibility !== 'private' && (await isPersonalImport(db, source.id))) {
+      throw new ApiProblem(
+        422,
+        'VALIDATION_FAILED',
+        'Charts made from a personal import can only be private',
       );
     }
   }

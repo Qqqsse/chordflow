@@ -45,8 +45,8 @@ python -m venv .venv
 ```
 
 資料庫模式的 Playwright（`e2e-db/generation.spec.ts`）會啟動真正的 Python worker：
-預設使用 `services/ai-worker/.venv/bin/python`，沒有時使用 `python3`（需已安裝 pydantic），
-也可用 `WORKER_PYTHON` 指定。CI 在 web job 中以 `pip install ./services/ai-worker` 安裝。
+預設使用 `services/ai-worker/.venv/bin/python`，沒有時使用 `python3`（需已安裝 pydantic 與 numpy），
+也可用 `WORKER_PYTHON` 指定。CI 在 web job 中以 `pip install "./services/ai-worker[audio]"` 安裝。
 
 ## PostgreSQL 整合測試
 

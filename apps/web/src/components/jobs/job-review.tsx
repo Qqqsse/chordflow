@@ -180,6 +180,17 @@ export function JobReview({ jobId }: { jobId: string }) {
           每個和弦都需要人工確認後才能發布。
         </p>
       )}
+      {quality.analysis === 'audio' && (
+        <p
+          role="note"
+          className="rounded-md border border-border bg-surface p-3 text-sm"
+          data-testid="audio-banner"
+        >
+          這份草稿由基準演算法<strong>從音訊辨識</strong>
+          ：只分辨大、小三和弦與低音，沒有歌詞；調性、小節與拍速是推估值，
+          也沒有信心分數。段落標題是音訊中的時間；發布前請對照音樂確認。
+        </p>
+      )}
       {message !== null && <p role="status">{message}</p>}
 
       <section aria-labelledby="draft-title" className="rounded-lg border border-border p-3">
@@ -208,7 +219,7 @@ export function JobReview({ jobId }: { jobId: string }) {
           待確認（{flagged.length}）
         </h2>
         {flagged.length === 0 ? (
-          <p className="text-sm">規則檢查沒有標記任何位置；仍需逐一確認合成和弦。</p>
+          <p className="text-sm">規則檢查沒有標記任何位置；仍需逐一確認和弦。</p>
         ) : (
           <ul className="space-y-1 text-sm" data-testid="quality-spans">
             {flagged.map((span, i) => (

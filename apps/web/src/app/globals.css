@@ -104,6 +104,84 @@ body {
   padding-right: 0;
 }
 
+/* Bars of equal width, four to a line (two on narrow phones), with bar lines. */
+.sheet-bars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: 0.35em;
+}
+
+.sheet-bar {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.8em;
+  min-width: 0;
+  padding-left: 0.4em;
+  border-left: 2px solid var(--color-border);
+}
+
+.sheet-bars .chord-only {
+  margin-right: 0;
+}
+
+.sheet-bars .chord-label {
+  font-size: 1em;
+}
+
+@media (max-width: 480px) {
+  .sheet-bars {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- video playback ---- */
+[data-chord-id][aria-current='true'] .chord-label {
+  border-radius: 0.2em;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 0.2em var(--color-accent);
+  color: var(--color-surface);
+}
+
+.sheet-line[data-sung='true'] {
+  border-radius: 0.3em;
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+}
+
+.chords-seekable [data-chord-id] {
+  cursor: pointer;
+}
+
+/* The player stays in view: above the sheet on phones, beside it on wide screens. */
+.video-side {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin-bottom: 1.5rem;
+  padding-block: 0.5rem;
+  background: var(--color-surface);
+}
+
+@media (min-width: 900px) {
+  .video-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 21rem;
+    align-items: start;
+    gap: 1.5rem;
+  }
+
+  .video-side {
+    grid-column: 2;
+    grid-row: 1;
+    top: 0.5rem;
+  }
+
+  .video-layout > :last-child {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+}
+
 /* ---- chord diagrams ---- */
 .voicing-card {
   width: 6.5rem;

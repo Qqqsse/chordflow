@@ -6,3 +6,8 @@ packages:
 onlyBuiltDependencies:
   - sharp
   - unrs-resolver
+
+overrides:
+  # drizzle-kit's deprecated loader pins esbuild ~0.18, whose dev server is open to any
+  # website (GHSA-67mh-4wv8-2f99). Remove once drizzle-kit drops @esbuild-kit.
+  '@esbuild-kit/core-utils>esbuild': ^0.25.12

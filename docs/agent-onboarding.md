@@ -22,31 +22,31 @@ chordflow 是給吉他自彈自唱用的和弦譜工具，介面預設繁體中�
 
 - 看譜：移調、移調夾（兩種模式）、羅馬級數／Nashville、指法圖、自動捲動與分頁、離線 PWA。
 - 曲庫：作品／錄音／編曲分開，修訂不可變，交易式發布，依素材分別記錄權利。
-- 邀請制帳號。
-- 非同步的 AI 和弦譜生成管線。目前是 CPU mock，GPU 推論留到 M8。
+- 邀請制帳號（現階段只有擁有者使用，登入與邀請畫面暫時隱藏；ADR-005）。
+- 非同步的 AI 和弦譜生成管線：CPU mock，以及從 WAV 辨識和弦的 `baseline`（numpy）；學習式模型留到 M8-3 之後。
 
 ## 2. Milestone 狀態
 
-| Milestone                       | 狀態                                                          | 主要文件                                              |
-| ------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------- |
-| M0 基礎建設                     | ✅ 完成                                                       | `README.md`、`docs/local-deployment.md`               |
-| M1 Chart schema 與領域模型      | ✅ 完成、**已凍結**（擁有者已確認）                           | `docs/schema-decisions.md`                            |
-| M2 樂理                         | ✅ 完成                                                       | `docs/music-theory.md`                                |
-| M3 ChordPro 匯入／匯出          | ✅ 完成                                                       | `docs/chordpro.md`                                    |
-| M4 看譜器                       | ✅ 完成                                                       | `docs/viewer.md`（含 ADR-001，已接受）                |
-| M5 指法圖／播放模式／PWA        | ✅ 完成                                                       | `docs/offline-and-voicings.md`                        |
-| M6 PostgreSQL／搜尋／帳號／修訂 | ✅ 完成（含收藏、最近開啟、看譜設定、CSP）                    | `docs/api-contract.md`、`docs/security-and-rights.md` |
-| M7 生成任務與 CPU mock worker   | ✅ 完成                                                       | `docs/generation-jobs.md`                             |
-| M8 本機 GPU 推論                | 🔶 M8-1 音訊上傳、M8-2 worker 取得音訊完成；M8-3（GPU）未開始 | `docs/audio-sources.md`、SPEC §11、§16                |
-| M9 審查與發布改進               | 🔶 部分完成：審查差異比對、權利稽核紀錄、和弦／段落編輯器     | `docs/generation-jobs.md`、SPEC §16                   |
+| Milestone                       | 狀態                                                                | 主要文件                                              |
+| ------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
+| M0 基礎建設                     | ✅ 完成                                                             | `README.md`、`docs/local-deployment.md`               |
+| M1 Chart schema 與領域模型      | ✅ 完成、**已凍結**（擁有者已確認）                                 | `docs/schema-decisions.md`                            |
+| M2 樂理                         | ✅ 完成                                                             | `docs/music-theory.md`                                |
+| M3 ChordPro 匯入／匯出          | ✅ 完成                                                             | `docs/chordpro.md`                                    |
+| M4 看譜器                       | ✅ 完成                                                             | `docs/viewer.md`（含 ADR-001，已接受）                |
+| M5 指法圖／播放模式／PWA        | ✅ 完成                                                             | `docs/offline-and-voicings.md`                        |
+| M6 PostgreSQL／搜尋／帳號／修訂 | ✅ 完成（含收藏、最近開啟、看譜設定、CSP）                          | `docs/api-contract.md`、`docs/security-and-rights.md` |
+| M7 生成任務與 CPU mock worker   | ✅ 完成                                                             | `docs/generation-jobs.md`                             |
+| M8 本機 GPU 推論                | 🔶 M8-1 音訊上傳、M8-2 worker 取得音訊完成；M8-3 基準已接上生成任務 | `docs/audio-sources.md`、SPEC §11、§16                |
+| M9 審查與發布改進               | 🔶 部分完成：審查差異比對、權利稽核紀錄、和弦／段落編輯器           | `docs/generation-jobs.md`、SPEC §16                   |
 
-**CI**：PR #7 合併後的 `main`（`bc36d1a`）四個 job 全部通過：web、worker、compose、security。
+**CI**：PR #7 合併後的 `main`（`32f7861`）四個 job 全部通過：web、worker、compose、security。
 
 **測試數量**（2026-11-02，Windows 本機）：
 
 - Vitest：46 個檔案、817 個測試（含 66 個 PostgreSQL 整合測試）。
 - Playwright：57 個（demo 38、資料庫模式 19）。
-- pytest：101 個。
+- pytest：121 個。
 
 ## 3. Repo 地圖
 
@@ -139,7 +139,16 @@ pnpm exec playwright install chromium     # 瀏覽器裝在 %LOCALAPPDATA%\ms-pl
 - 在 PowerShell 呼叫 `conda` 時，版本條件不要寫 `<`、`>`：`conda.bat` 經過 cmd，會把它們當成重新導向。
 - Worker 直接用環境裡的 python，不另建 `.venv`；資料庫模式的 Playwright 要設 `WORKER_PYTHON` 指向 `$env:CONDA_PREFIX\python.exe`。
 - PostgreSQL 測試、`pnpm secrets:check` 與 Compose 都需要 Docker Desktop 在執行中。
-- M8 的 GPU 套件（CUDA 版 PyTorch 等）另開環境（例如 `chordflow-gpu`），不要裝進 `chordflow`。
+- M8 的 GPU 套件裝在另一個專屬環境 `chordflow-gpu`，不要裝進 `chordflow`：
+
+  ```powershell
+  conda create -n chordflow-gpu -c conda-forge --override-channels python=3.12 -y
+  conda activate chordflow-gpu
+  python -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128
+  ```
+
+  RTX 5090（Blackwell，compute capability 12.0）需要 CUDA 12.8 以上的 PyTorch。Docker Desktop 的容器也用得到 GPU：
+  `docker run --rm --gpus all nvidia/cuda:12.8.1-base-ubuntu24.04 nvidia-smi`。
 
 ### 通用（Linux／macOS／CI）
 
@@ -172,26 +181,27 @@ Docker Compose 的完整步驟見 `docs/local-deployment.md`。
 
 ### 環境變數
 
-| 變數                                          | 用途                                                                   |
-| --------------------------------------------- | ---------------------------------------------------------------------- |
-| `CHORDFLOW_DATA_MODE`                         | `demo`（預設）或 `database`                                            |
-| `DATABASE_URL`                                | 資料庫模式必填                                                         |
-| `APP_BASE_URL`                                | 同源檢查（CSRF）與 cookie 設定的基準                                   |
-| `BETTER_AUTH_SECRET`                          | 資料庫模式必填，≥ 32 字元                                              |
-| `TRUST_PROXY`                                 | 只在反向代理會覆寫 `X-Forwarded-For` 時設為 `true`                     |
-| `WORKER_TOKEN`、`WORKER_TOKEN_PREVIOUS`       | worker API 憑證（≥ 32 字元）；後者供輪替用；未設定時 worker API 回 503 |
-| `JOB_RETRY_BASE_SECONDS`                      | 重試退避的基準秒數（預設 10）                                          |
-| `WORKER_API_BASE_URL`、`WORKER_ID`            | worker 連線設定                                                        |
-| `WORKER_LEASE_SECONDS`、`WORKER_ARTIFACT_DIR` | worker 租約長度、artifact 目錄                                         |
-| `WORKER_LLM_MAX_CALLS`                        | 每個任務的審查器呼叫上限（目前只有假審查器）                           |
-| `WORKER_STAGE_DELAY_SECONDS`                  | 每階段延遲，只在 e2e 用來觀察進度                                      |
-| `AUTH_SIGN_IN_PER_MINUTE`                     | 密碼登入每分鐘次數上限（預設 10；e2e 設為 100）                        |
-| `TEST_DATABASE_URL`                           | 啟用 PostgreSQL 整合測試與資料庫模式 Playwright（**會清空該資料庫**）  |
-| `CHORDFLOW_ALLOW_DESTRUCTIVE_RESET=yes`       | `db:reset-test` 的安全閥                                               |
-| `GITLEAKS_IMAGE`                              | `pnpm secrets:check` 使用的映像（沙盒可改用 mirror.gcr.io）            |
-| `AUDIO_UPLOAD_DIR`、`AUDIO_UPLOAD_ROLES`      | 音訊上傳的私有儲存位置（絕對路徑；空白＝不能上傳）、可上傳的角色       |
-| `AUDIO_UPLOAD_MAX_BYTES` 等                   | 上傳上限、長度、配額、保留天數，見 `docs/audio-sources.md`             |
-| `SITE_CONTACT`                                | 使用條款頁的聯絡方式（選填）                                           |
+| 變數                                          | 用途                                                                        |
+| --------------------------------------------- | --------------------------------------------------------------------------- |
+| `CHORDFLOW_DATA_MODE`                         | `demo`（預設）或 `database`                                                 |
+| `DATABASE_URL`                                | 資料庫模式必填                                                              |
+| `APP_BASE_URL`                                | 同源檢查（CSRF）與 cookie 設定的基準                                        |
+| `BETTER_AUTH_SECRET`                          | 資料庫模式必填，≥ 32 字元                                                   |
+| `TRUST_PROXY`                                 | 只在反向代理會覆寫 `X-Forwarded-For` 時設為 `true`                          |
+| `WORKER_TOKEN`、`WORKER_TOKEN_PREVIOUS`       | worker API 憑證（≥ 32 字元）；後者供輪替用；未設定時 worker API 回 503      |
+| `JOB_RETRY_BASE_SECONDS`                      | 重試退避的基準秒數（預設 10）                                               |
+| `WORKER_API_BASE_URL`、`WORKER_ID`            | worker 連線設定                                                             |
+| `WORKER_LEASE_SECONDS`、`WORKER_ARTIFACT_DIR` | worker 租約長度、artifact 目錄                                              |
+| `WORKER_LLM_MAX_CALLS`                        | 每個任務的審查器呼叫上限（目前只有假審查器）                                |
+| `WORKER_STAGE_DELAY_SECONDS`                  | 每階段延遲，只在 e2e 用來觀察進度                                           |
+| `AUTH_SIGN_IN_PER_MINUTE`                     | 密碼登入每分鐘次數上限（預設 10；e2e 設為 100）                             |
+| `LOCAL_OWNER_MODE`                            | `true`：單人本機使用，免登入並隱藏登入與邀請畫面（只限 localhost；ADR-005） |
+| `TEST_DATABASE_URL`                           | 啟用 PostgreSQL 整合測試與資料庫模式 Playwright（**會清空該資料庫**）       |
+| `CHORDFLOW_ALLOW_DESTRUCTIVE_RESET=yes`       | `db:reset-test` 的安全閥                                                    |
+| `GITLEAKS_IMAGE`                              | `pnpm secrets:check` 使用的映像（沙盒可改用 mirror.gcr.io）                 |
+| `AUDIO_UPLOAD_DIR`、`AUDIO_UPLOAD_ROLES`      | 音訊上傳的私有儲存位置（絕對路徑；空白＝不能上傳）、可上傳的角色            |
+| `AUDIO_UPLOAD_MAX_BYTES` 等                   | 上傳上限、長度、配額、保留天數，見 `docs/audio-sources.md`                  |
+| `SITE_CONTACT`                                | 使用條款頁的聯絡方式（選填）                                                |
 
 ## 7. 品質閘門（推送前全部要跑）
 
@@ -234,7 +244,7 @@ docker compose --env-file .env.example --profile worker --profile tools config -
 
 - UI 文字使用 zh-TW；識別字、JSON key、API 路徑使用英文。
 - 不捏造 confidence。mock 輸出的 `overallConfidence` 一律為 null，契約也禁止合成草稿帶信心值。
-- 不做未授權下載，不用 yt-dlp。公開 URL 不等於分析授權。
+- 公開 repo 不做下載，不用 yt-dlp。公開 URL 不等於分析授權。個人模式的下載器只在私有 repo（ADR-004，`docs/personal-url-import.md`）。
 - 不呼叫付費 API；只有 `disabled`／`fake` 審查器。不裝 CUDA，不下載模型。
 - 不提交秘密、`.env`、音訊或有版權的歌詞。fixtures 一律是合成內容或公有領域。
   測試歌詞用自創的〈晨光小路〉等，或公有領域歌曲。
@@ -269,7 +279,7 @@ docker compose --env-file .env.example --profile worker --profile tools config -
 
 ## 11. 下一步建議（依優先順序）
 
-1. **分支流程**：`main` 是穩定分支（2026-10-24 由已通過 CI 的 `c1a5d0c` 建立）。新工作在
+1. **分支流程**：`main` 是穩定分支（2026-10-24 由已通過 CI 的 `043721f` 建立）。新工作在
    session 指定的功能分支上開發，經 PR 合併進 `main`，CI 綠燈後才合併。PR 只在使用者要求或授權時開。
 2. **M8（全部在擁有者本機）**，依 `docs/audio-sources.md` 的切分：
    - M8-1 音訊上傳 API、權利聲明、檔案儲存、配額與保留期限（**完成**）。
@@ -296,6 +306,9 @@ docker compose --env-file .env.example --profile worker --profile tools config -
 | `docs/api-contract.md`         | REST 路由、錯誤代碼、存取規則                             |
 | `docs/security-and-rights.md`  | 帳號、CSRF、限速、worker 憑證、內容權利                   |
 | `docs/audio-sources.md`        | 授權音訊來源設計與擁有者決定（ADR-003，已接受）           |
+| `docs/chord-recognition.md`    | 和弦辨識：GPU 環境、numpy 基準、評估工具與結果（M8-3）    |
+| `docs/personal-url-import.md`  | 個人模式：貼 YouTube 連結匯入（ADR-004，已接受）          |
+| `docs/lyrics.md`               | 個人譜的歌詞：查詢、對齊、排版（ADR-007，已接受）         |
 | `docs/generation-jobs.md`      | 生成任務、租約、mock 流程、審查                           |
 | `docs/local-deployment.md`     | Docker Compose、備份、公開前檢查清單                      |
 | `docs/testing.md`              | 測試分層、Playwright、PostgreSQL 整合、跨語言 fixtures    |
@@ -311,5 +324,12 @@ docker compose --env-file .env.example --profile worker --profile tools config -
 - 音訊上傳規則（誰可以上傳、大小、配額、保留天數、權利聲明）：見 `docs/audio-sources.md`「擁有者決定」（2026-11-02）。
 - 雲端額度已用完，之後在本機開發；Python 使用專屬 conda 環境，不用 base（2026-11-02）。
 - 短期只有擁有者自己使用，服務要用時才啟動、不常駐；開放其他帳號的配套要先做好（2026-11-02）。
+
+- 權利聲明 v1 定稿；LLM 審查器維持 `disabled` 到 M8-3 量測後；M8-3 照建議做法（Docker 執行＋`chordflow-gpu` 實驗環境）（2026-11-18）。
+- repo 公開：選擇「開新的公開 repo」——改寫歷史把個人信箱換成 noreply 後推到新的 `Qqqsse/chordflow`，原 repo 改名為私人的 `Qqqsse/chordflow-archive`（保留 PR #1～#10 與 CI 紀錄）（2026-11-18）。
+- `main` 分支保護：必須經 PR、web／worker／compose／security 四個 CI job 通過，不需要 review 核准（單人專案），禁止強制推送與刪除，管理員也適用（2026-11-18）。
+- ADR-005：單人本機使用免登入（`LOCAL_OWNER_MODE`，只限 localhost），見 `docs/security-and-rights.md`（2026-12-19）。
+  現階段登入功能暫時隱藏，程式與權限檢查保留；SPEC 與 AGENTS 已依此修改（2026-12-23）。
+- ADR-006（已接受）：個人匯入的譜完成後直接打開、聲明改為按下按鈕即同意、開譜套用建議 capo，見 `docs/personal-url-import.md`（2026-12-23）。
 
 待擁有者決定的事項見 `docs/agent-handoff.md`「待擁有者決定」。

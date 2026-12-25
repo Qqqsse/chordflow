@@ -8,7 +8,7 @@ import {
   type Work,
 } from '@chordflow/chart-schema';
 import { z } from 'zod';
-import { canViewArrangement, type Principal } from '../access';
+import { canViewArrangement, isAdmin, type Principal } from '../access';
 import { parseSourceUrl } from '../source-url';
 import type { CatalogRepository } from './repository';
 import { MAX_QUERY_LENGTH, normalizeSearchText } from './search-text';
@@ -72,7 +72,7 @@ export async function recordingSummaries(
   visibleArrangementIds: ReadonlySet<string>,
 ): Promise<RecordingSummary[]> {
   const recordings = await repo.listRecordingsForWork(workId);
-  return Promise.all(
+  const summaries = await Promise.all(
     recordings.map(async (recording) => {
       const [performers, mappings] = await Promise.all([
         Promise.all(
@@ -83,39 +83,55 @@ export async function recordingSummaries(
         ),
         repo.listCompatibilities({ recordingId: recording.id }),
       ]);
+      const visible = mappings.filter((m) => visibleArrangementIds.has(m.arrangementId));
+      // Recordings only known through charts this caller cannot see stay hidden as well.
+      if (mappings.length > 0 && visible.length === 0) return null;
       return {
         id: recording.id,
         workId: recording.workId,
         title: recording.title,
         kind: recording.kind,
         performers,
-        mappings: mappings
-          .filter((m) => visibleArrangementIds.has(m.arrangementId))
-          .map((m) => ({
-            arrangementId: m.arrangementId,
-            recordingId: m.recordingId,
-            provenance: m.provenance,
-            verified: isVerifiedCompatibility(m.provenance),
-            recordedKey: m.recordedKey,
-            transposeSemitones: m.transposeSemitones,
-          })),
+        mappings: visible.map((m) => ({
+          arrangementId: m.arrangementId,
+          recordingId: m.recordingId,
+          provenance: m.provenance,
+          verified: isVerifiedCompatibility(m.provenance),
+          recordedKey: m.recordedKey,
+          transposeSemitones: m.transposeSemitones,
+        })),
       };
     }),
   );
+  return summaries.filter((s) => s !== null);
 }
 
+/**
+ * The work with everything this caller may see of it, or null when there is no
+ * arrangement for them: then even its title stays hidden (admins see all works).
+ */
 export async function workHit(
   repo: CatalogRepository,
   principal: Principal,
   work: Work,
-): Promise<SearchHit> {
+): Promise<SearchHit | null> {
   const arrangements = await visibleArrangementsForWork(repo, principal, work.id);
+  if (arrangements.length === 0 && !isAdmin(principal)) return null;
   const ids = new Set(arrangements.map((a) => a.id));
   const [summary, recordings] = await Promise.all([
     toWorkSummary(repo, work),
     recordingSummaries(repo, work.id, ids),
   ]);
   return { work: summary, recordings, arrangements: arrangements.map(toArrangementSummary) };
+}
+
+async function workHits(
+  repo: CatalogRepository,
+  principal: Principal,
+  works: readonly Work[],
+): Promise<SearchHit[]> {
+  const hits = await Promise.all(works.map((w) => workHit(repo, principal, w)));
+  return hits.filter((hit) => hit !== null);
 }
 
 const CursorSchema = z.strictObject({ q: z.string(), o: z.int().min(0).max(10_000) });
@@ -169,14 +185,17 @@ export async function searchCatalog(
     const works = (await Promise.all(workIds.map((id) => repo.getWork(id)))).filter(
       (w): w is Work => w !== null,
     );
+    const items = await workHits(repo, principal, works);
+    // A source only known through hidden works is not known to this caller.
+    const hidden = works.length > 0 && items.length === 0;
     return {
       query,
       source: {
         platform: source.platform,
         platformSourceId: source.platformSourceId,
-        matchedSourceId: known?.id ?? null,
+        matchedSourceId: hidden ? null : (known?.id ?? null),
       },
-      items: await Promise.all(works.map((w) => workHit(repo, principal, w))),
+      items,
       nextCursor: null,
     };
   }
@@ -188,11 +207,11 @@ export async function searchCatalog(
   const offset = options.cursor === null ? 0 : decodeCursor(options.cursor, normalized);
   if (offset === null)
     return { error: 'INVALID_QUERY', message: 'cursor does not match this query' };
-  const page = await repo.searchWorks(normalized, { limit: options.limit, offset });
+  const page = await repo.searchWorks(normalized, principal, { limit: options.limit, offset });
   return {
     query,
     source: null,
-    items: await Promise.all(page.works.map((w) => workHit(repo, principal, w))),
+    items: await workHits(repo, principal, page.works),
     nextCursor: page.hasMore ? encodeCursor(normalized, offset + options.limit) : null,
   };
 }

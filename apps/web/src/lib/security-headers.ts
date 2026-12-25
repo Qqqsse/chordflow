@@ -1,11 +1,14 @@
 /*
  * Response security headers (SPEC §12). The Content-Security-Policy allows
  * only this origin for every resource type; the app embeds no third-party
- * scripts, frames, fonts or images. Inline scripts/styles are allowed because
+ * scripts, fonts or images. The one foreign frame is YouTube's official player,
+ * loaded when the reader presses play on a chart of theirs (ADR-004). Inline scripts/styles are allowed because
  * Next.js App Router inlines its hydration data and statically generated
  * pages cannot carry per-request nonces (see docs/security-and-rights.md,
  * ADR-002). `unsafe-eval` is added only for the development server.
  */
+
+import { YOUTUBE_EMBED_ORIGIN } from './youtube-embed';
 
 export function contentSecurityPolicy(options: { development: boolean }): string {
   const directives: Record<string, string[]> = {
@@ -18,7 +21,7 @@ export function contentSecurityPolicy(options: { development: boolean }): string
     'media-src': ["'self'"],
     'worker-src': ["'self'"],
     'manifest-src': ["'self'"],
-    'frame-src': ["'none'"],
+    'frame-src': [YOUTUBE_EMBED_ORIGIN],
     'object-src': ["'none'"],
     'base-uri': ["'self'"],
     'form-action': ["'self'"],

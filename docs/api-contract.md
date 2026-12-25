@@ -96,19 +96,20 @@
 
 ### 音訊上傳（只在資料庫模式；需登入；寫入需同源；詳見 `docs/audio-sources.md`）
 
-| 路由                                      | 身分                         | 說明                                                                                             |
-| ----------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------ |
-| `GET /audio-uploads`                      | 會員                         | 自己的上傳（管理員看全部，並附已停用上傳權的帳號）、上傳規則與已用容量；不回傳任何儲存位置       |
-| `POST /audio-uploads`                     | `AUDIO_UPLOAD_ROLES`（限速） | multipart：`file`、`title`、`artist`、`declarationVersion`、`declarationAccepted=true`；成功 201 |
-| `DELETE /audio-uploads/{id}`              | 上傳者或管理員               | 撤回：刪除音訊、撤銷分析權限、取消還需要它的任務（`SOURCE_NOT_AUTHORIZED`）；可重複呼叫          |
-| `PUT`／`DELETE /audio-upload-blocks/{id}` | 管理員                       | 停用／恢復某帳號的上傳權（`{id}` 是帳號 id；不能改自己）；可重複呼叫                             |
+| 路由                                      | 身分                         | 說明                                                                                                                                                                                                                                                |
+| ----------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /audio-uploads`                      | 會員                         | 自己的上傳（管理員看全部，並附已停用上傳權的帳號）、上傳規則與已用容量；不回傳任何儲存位置                                                                                                                                                          |
+| `POST /audio-uploads`                     | `AUDIO_UPLOAD_ROLES`（限速） | multipart：`file`、`title`、`artist`、`declarationVersion`、`declarationAccepted=true`；成功 201                                                                                                                                                    |
+| `POST /audio-imports`                     | 管理員（限速）               | 個人模式（ADR-004，預設關閉）：JSON `url`、`declarationVersion`、`declarationAccepted=true`；完成才回應，可能要幾分鐘；成功 201。錯誤 `URL_NOT_SUPPORTED`／`SOURCE_UNAVAILABLE`／`SOURCE_TOO_LONG` 422、`IMPORT_FAILED` 502、未設定或匯入器沒開 503 |
+| `DELETE /audio-uploads/{id}`              | 上傳者或管理員               | 撤回：刪除音訊、撤銷分析權限、取消還需要它的任務（`SOURCE_NOT_AUTHORIZED`）；可重複呼叫                                                                                                                                                             |
+| `PUT`／`DELETE /audio-upload-blocks/{id}` | 管理員                       | 停用／恢復某帳號的上傳權（`{id}` 是帳號 id；不能改自己）；可重複呼叫                                                                                                                                                                                |
 
 - 上傳前先檢查身分與 `Content-Length`，不符合就不讀 body：沒有權限 403 `FORBIDDEN`、沒設定儲存位置 503
   `SERVICE_UNAVAILABLE`、沒有長度 411 `INVALID_REQUEST`、太大 413 `PAYLOAD_TOO_LARGE`。
 - 格式依檔頭判斷，不是 WAV／FLAC／MP3／OGG／M4A 回 415 `UNSUPPORTED_AUDIO_FORMAT`；容量不足 409 `QUOTA_EXCEEDED`；
   聲明沒勾或版本不是目前版本回 422 `VALIDATION_FAILED`。看不到的上傳與不存在一樣回 404 `UPLOAD_NOT_FOUND`。
 
-API 契約版本 1.5.0（1.1.0 個人譜庫；1.2.0 任務重試與 worker 狀態；1.3.0 權利稽核紀錄；1.4.0 音訊上傳；1.5.0 worker 下載音訊；都向下相容）；envelope 的 `meta.schemaVersion` 使用同一個版本號。
+API 契約版本 1.8.0（1.1.0 個人譜庫；1.2.0 任務重試與 worker 狀態；1.3.0 權利稽核紀錄；1.4.0 音訊上傳；1.5.0 worker 下載音訊；1.6.0 `baseline` 處理器與個人模式匯入；1.7.0 worker 完成回報可附和弦時間；1.8.0 個人譜的歌詞、worker 完成回報可附人聲活動；都向下相容）；envelope 的 `meta.schemaVersion` 使用同一個版本號。
 
 ## 搜尋
 
@@ -127,5 +128,9 @@ API 契約版本 1.5.0（1.1.0 個人譜庫；1.2.0 任務重試與 worker 狀�
 | 會員   | 上述 + `shared`（同樣需權利允許）+ 自己的 `private` | 只限自己的編曲 |
 | 管理員 | 全部                                                | 全部           |
 
+作品與錄音跟著編曲走：一份編曲都看不到時，作品標題、歌手與錄音也不給（管理員除外）；搜尋在查詢資料庫時就過濾，
+筆數與 `nextCursor` 不會透露還有其他作品。
+
 權利為 `unknown` 時一律不公開（fail closed）。看不到與不存在都回 404，避免洩漏存在與否。
-帳號功能完成前，所有請求都視為未登入。
+個人模式（`LOCAL_OWNER_MODE=true`，ADR-005）中，送到本機位址的請求就是管理員，其他請求視為未登入；登入與邀請的
+畫面隱藏，API 不變。

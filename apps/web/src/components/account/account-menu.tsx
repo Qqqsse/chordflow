@@ -6,6 +6,7 @@ export function AccountMenu() {
   const account = useAccount();
   if (account.status === 'loading' || !account.accountsEnabled) return null;
   if (account.user === null) {
+    if (account.localOwner) return null;
     return (
       <a href="/login" className="ml-auto text-ink-muted hover:text-ink">
         登入
@@ -25,18 +26,22 @@ export function AccountMenu() {
           管理
         </a>
       )}
-      <span className="text-ink-muted" data-testid="account-name">
-        {account.user.name}
-      </span>
-      <button
-        type="button"
-        className="text-ink-muted underline-offset-4 hover:text-ink hover:underline"
-        onClick={() => {
-          void account.signOut();
-        }}
-      >
-        登出
-      </button>
+      {!account.localOwner && (
+        <>
+          <span className="text-ink-muted" data-testid="account-name">
+            {account.user.name}
+          </span>
+          <button
+            type="button"
+            className="text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+            onClick={() => {
+              void account.signOut();
+            }}
+          >
+            登出
+          </button>
+        </>
+      )}
     </span>
   );
 }

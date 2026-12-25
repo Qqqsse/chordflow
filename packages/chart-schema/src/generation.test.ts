@@ -13,6 +13,7 @@ import {
   WorkerFailRequestSchema,
   WorkerHeartbeatRequestSchema,
   checkArtifactManifest,
+  checkDraftTiming,
   checkQualityTargets,
   type QualityReport,
 } from './generation';
@@ -34,6 +35,7 @@ describe('worker contract fixtures (shared with the Python worker)', () => {
     ['claim-response-empty.json', WorkerClaimDataSchema],
     ['heartbeat-request.json', WorkerHeartbeatRequestSchema],
     ['complete-request.json', WorkerCompleteRequestSchema],
+    ['complete-request-baseline.json', WorkerCompleteRequestSchema],
     ['fail-request.json', WorkerFailRequestSchema],
     ['job-create-request.json', GenerationJobCreateRequestSchema],
   ] as const)('%s is valid', (name, schema: z.ZodType) => {
@@ -67,6 +69,29 @@ describe('worker contract fixtures (shared with the Python worker)', () => {
     expect(result.issues).toEqual([]);
     expect(checkQualityTargets(complete.draft.document, complete.draft.quality)).toEqual([]);
     expect(checkArtifactManifest(complete.artifacts)).toEqual([]);
+  });
+
+  it('chord timing must come from audio and refer to the draft, in order', () => {
+    const { draft } = WorkerCompleteRequestSchema.parse(load('complete-request-baseline.json'));
+    const { timing } = draft;
+    const result = validateChartDocument({
+      ...draft.document,
+      chartRevisionId: 'rev_x',
+      arrangementId: 'arr_x',
+      revision: 1,
+    });
+    if (!result.ok || timing === undefined) throw new Error('fixture is invalid');
+    const codes = (t: typeof timing, analysis: 'audio' | 'synthetic_mock' = 'audio') =>
+      checkDraftTiming(result.value, { analysis }, t).map((i) => i.code);
+    expect(codes(timing)).toEqual([]);
+    expect(codes(timing, 'synthetic_mock')).toEqual(['REFERENCE_MISMATCH']);
+    expect(codes({ ...timing, recordingDurationMs: 7000 })).toEqual(['INTERVAL_OUT_OF_RANGE']);
+    const reversed = [...timing.alignedChords].reverse();
+    expect(codes({ ...timing, alignedChords: reversed })).toContain('NOT_MONOTONIC');
+    const [first] = timing.alignedChords;
+    if (first === undefined) throw new Error('fixture has no chords');
+    const unknown = [{ ...first, chordOccurrenceId: 'ch_none' }];
+    expect(codes({ ...timing, alignedChords: unknown })).toEqual(['UNKNOWN_REFERENCE']);
   });
 
   it('cache keys match the cross-language fixture', () => {

@@ -79,10 +79,11 @@ export function editorIntegrationSuite(getHandle: () => DatabaseHandle): void {
       );
       arrangementId = created.arrangementId;
       const repo = createPgCatalog(handle.db);
-      const found = await repo.searchWorks(normalizeSearchText('測試歌手'), {
-        limit: 5,
-        offset: 0,
-      });
+      const found = await repo.searchWorks(
+        normalizeSearchText('測試歌手'),
+        { kind: 'user', userId, role: 'admin' },
+        { limit: 5, offset: 0 },
+      );
       expect(found.works.map((w) => w.id)).toEqual([created.workId]);
       expect(await repo.getArrangementOwnerId(arrangementId)).toBe(userId);
     });

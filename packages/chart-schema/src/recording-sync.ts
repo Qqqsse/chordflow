@@ -15,7 +15,8 @@ import { OpaqueIdSchema, SemVerSchema } from './primitives';
  * RecordingSync: optional, recording-specific timing for one ChartRevision
  * (SPEC §4). Absolute timestamps live here, never in the reusable chart.
  */
-export const RECORDING_SYNC_SCHEMA_VERSION = '1.0.0';
+/** 1.1.0: optional `vocalActivity`. */
+export const RECORDING_SYNC_SCHEMA_VERSION = '1.1.0';
 export const SUPPORTED_SYNC_MAJOR = 1;
 
 export const ALIGNMENT_STATUSES = ['high_confidence', 'uncertain'] as const;
@@ -66,6 +67,16 @@ export const UnmatchedIntervalSchema = z.strictObject({
   reason: z.enum(UNMATCHED_REASONS),
 });
 
+/**
+ * How much each moment of the recording sounds like singing, as a percentile
+ * within that recording. Places timed lyrics; not a voice detector's output.
+ */
+export const VocalActivitySchema = z.strictObject({
+  stepMs: z.int().min(20).max(1000),
+  levels: z.array(z.int().min(0).max(100)).max(20_000),
+});
+export type VocalActivity = z.infer<typeof VocalActivitySchema>;
+
 export const RecordingSyncSchema = z.strictObject({
   schemaVersion: SemVerSchema,
   recordingId: OpaqueIdSchema,
@@ -77,6 +88,7 @@ export const RecordingSyncSchema = z.strictObject({
   alignedChords: z.array(AlignedChordSchema).max(10_000),
   alignedLyrics: z.array(AlignedLyricSchema).max(20_000),
   unmatchedIntervals: z.array(UnmatchedIntervalSchema).max(10_000),
+  vocalActivity: VocalActivitySchema.optional(),
   /** Explicitly unaligned content: kept in the chart, no timing claimed. */
   unaligned: z
     .strictObject({

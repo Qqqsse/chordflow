@@ -25,7 +25,7 @@ export const ViewerPreferencesSchema = z.strictObject({
   voicingChoices: z
     .record(ChordSymbolTextSchema, OpaqueIdSchema)
     .refine((choices) => Object.keys(choices).length <= MAX_SAVED_VOICING_CHOICES, {
-      message: `at most ${String(MAX_SAVED_VOICING_CHOICES)} voicing choices`,
+      error: `at most ${String(MAX_SAVED_VOICING_CHOICES)} voicing choices`,
     }),
   showDiagrams: z.boolean(),
   readingMode: z.enum(['continuous', 'pages']),

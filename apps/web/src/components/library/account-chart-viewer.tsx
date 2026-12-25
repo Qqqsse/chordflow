@@ -1,11 +1,15 @@
 'use client';
 
 import type { ChartDocument } from '@chordflow/chart-schema';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAccount } from '@/components/account/account-context';
-import { ChartViewer } from '@/components/viewer/chart-viewer';
+import { LyricsPanel } from '@/components/lyrics/lyrics-panel';
+import { LyricsTapper } from '@/components/lyrics/lyrics-tapper';
+import { previewShift } from '@/components/lyrics/preview';
+import { ChartViewer, type ViewerPlayback } from '@/components/viewer/chart-viewer';
 import { fromPreferences, toPreferences } from '@/components/viewer/viewer-preferences';
-import { DEFAULT_VIEWER_STATE, type ViewerState } from '@/components/viewer/viewer-state';
+import { initialViewerState } from '@/components/viewer/bar-grid';
+import type { ViewerState } from '@/components/viewer/viewer-state';
 import { getJson, postJson, putJson, deleteJson } from '@/lib/api/client';
 
 const SAVE_DELAY_MS = 800;
@@ -13,7 +17,7 @@ const SAVE_DELAY_MS = 800;
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 const SAVE_LABEL: Readonly<Record<SaveStatus, string>> = {
-  idle: '你的看譜設定會自動儲存到帳號。',
+  idle: '你的看譜設定會自動儲存。',
   saving: '儲存中…',
   saved: '看譜設定已儲存。',
   error: '無法儲存看譜設定，稍後會再試。',
@@ -28,18 +32,34 @@ const SAVE_LABEL: Readonly<Record<SaveStatus, string>> = {
 export function AccountChartViewer({
   chart,
   arrangementId,
+  playback = null,
+  canEditLyrics = false,
 }: {
   chart: ChartDocument;
+  playback?: ViewerPlayback | null;
+  /** Personal charts only (ADR-007); the server checks again. */
+  canEditLyrics?: boolean;
   arrangementId: string;
 }) {
   const account = useAccount();
   const signedIn = account.status === 'ready' && account.user !== null;
-  const [initial, setInitial] = useState<{ state: ViewerState; key: string }>({
-    state: DEFAULT_VIEWER_STATE,
+  const [initial, setInitial] = useState<{ state: ViewerState; key: string }>(() => ({
+    state: initialViewerState(chart),
     key: 'default',
-  });
+  }));
   const [favorite, setFavoriteState] = useState<boolean | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  // Belongs to one revision: saving gives the chart a new one, and the adjustment is done.
+  const [adjustment, setAdjustment] = useState({ revisionId: chart.chartRevisionId, shiftMs: 0 });
+  const shiftMs = adjustment.revisionId === chart.chartRevisionId ? adjustment.shiftMs : 0;
+  const [tapping, setTapping] = useState<readonly string[] | null>(null);
+  const view = useMemo(
+    () =>
+      playback === null || shiftMs === 0
+        ? { chart, playback }
+        : previewShift(chart, playback, shiftMs),
+    [chart, playback, shiftMs],
+  );
   const touched = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -102,7 +122,7 @@ export function AccountChartViewer({
           {account.user?.role === 'admin' && (
             <>
               <a className="underline" href={`/admin/arrangements/${arrangementId}/edit`}>
-                編輯
+                編輯這份譜
               </a>
               <a className="underline" href={`/admin/arrangements/${arrangementId}/audit`}>
                 權利紀錄
@@ -114,12 +134,35 @@ export function AccountChartViewer({
           </span>
         </div>
       )}
-      <ChartViewer
-        key={initial.key}
-        chart={chart}
-        initialState={initial.state}
-        onStateChange={onStateChange}
-      />
+      {canEditLyrics && playback !== null && tapping === null && (
+        <LyricsPanel
+          arrangementId={arrangementId}
+          chart={chart}
+          shiftMs={shiftMs}
+          onShiftChange={(next) => {
+            setAdjustment({ revisionId: chart.chartRevisionId, shiftMs: next });
+          }}
+          onUntimed={setTapping}
+        />
+      )}
+      {tapping !== null && playback !== null ? (
+        <LyricsTapper
+          arrangementId={arrangementId}
+          videoId={playback.videoId}
+          lines={tapping}
+          onDone={() => {
+            setTapping(null);
+          }}
+        />
+      ) : (
+        <ChartViewer
+          key={initial.key}
+          chart={view.chart}
+          playback={view.playback}
+          initialState={initial.state}
+          onStateChange={onStateChange}
+        />
+      )}
     </div>
   );
 }

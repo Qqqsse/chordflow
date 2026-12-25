@@ -47,4 +47,21 @@ describe('audio upload configuration', () => {
   ])('rejects %s', (_label, env) => {
     expect(() => readUploadConfig(env)).toThrow(ConfigError);
   });
+
+  it('keeps personal-mode import off until the importer URL is set, and then needs a token', () => {
+    const token = 'x'.repeat(32);
+    expect(readUploadConfig({}).urlImporter).toBeNull();
+    expect(readUploadConfig({ URL_IMPORTER_TOKEN: token }).urlImporter).toBeNull();
+    expect(
+      readUploadConfig({ URL_IMPORTER_URL: 'http://url-importer:8090/', URL_IMPORTER_TOKEN: token })
+        .urlImporter,
+    ).toEqual({ url: 'http://url-importer:8090', token });
+    for (const env of [
+      { URL_IMPORTER_URL: 'http://url-importer:8090' },
+      { URL_IMPORTER_URL: 'http://url-importer:8090', URL_IMPORTER_TOKEN: 'short' },
+      { URL_IMPORTER_URL: 'file:///etc/passwd', URL_IMPORTER_TOKEN: token },
+    ]) {
+      expect(() => readUploadConfig(env)).toThrow(ConfigError);
+    }
+  });
 });

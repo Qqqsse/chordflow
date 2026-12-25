@@ -42,6 +42,7 @@ VALID = [
     ("claim-request.json", c.WorkerClaimRequest, "WorkerClaimRequest"),
     ("heartbeat-request.json", c.WorkerHeartbeatRequest, "WorkerHeartbeatRequest"),
     ("complete-request.json", c.WorkerCompleteRequest, "WorkerCompleteRequest"),
+    ("complete-request-baseline.json", c.WorkerCompleteRequest, "WorkerCompleteRequest"),
     ("fail-request.json", c.WorkerFailRequest, "WorkerFailRequest"),
     ("claim-response.json", c.WorkerClaimData, None),
     ("claim-response-empty.json", c.WorkerClaimData, None),
