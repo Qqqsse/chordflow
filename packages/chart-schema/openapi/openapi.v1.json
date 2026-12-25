@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "chordflow API",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "description": "Envelope: success `{ data, meta: { requestId, schemaVersion } }`, error `{ error: { code, message, details, requestId } }`. Hidden and missing resources both return 404."
   },
   "servers": [
@@ -687,6 +687,125 @@
           },
           "422": {
             "description": "PUBLISH_REJECTED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/arrangements/{id}/lyrics": {
+      "put": {
+        "summary": "Personal charts only (admin, ADR-007): find, set, shift or remove lyrics; publishes a new revision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Arrangement id",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChartLyricsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartLyricsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN or CSRF_REJECTED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ARRANGEMENT_NOT_FOUND or LYRICS_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REVISION_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_FAILED or LYRICS_NOT_SUPPORTED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "LYRICS_LOOKUP_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE (no importer configured)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5411,6 +5530,30 @@
                   "additionalProperties": false
                 }
               },
+              "vocalActivity": {
+                "type": "object",
+                "properties": {
+                  "stepMs": {
+                    "type": "integer",
+                    "minimum": 20,
+                    "maximum": 1000
+                  },
+                  "levels": {
+                    "maxItems": 20000,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100
+                    }
+                  }
+                },
+                "required": [
+                  "stepMs",
+                  "levels"
+                ],
+                "additionalProperties": false
+              },
               "unaligned": {
                 "type": "object",
                 "properties": {
@@ -6492,6 +6635,214 @@
               "status"
             ],
             "additionalProperties": false
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "schemaVersion": {
+                "type": "string",
+                "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+              }
+            },
+            "required": [
+              "requestId",
+              "schemaVersion"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "additionalProperties": false
+      },
+      "ChartLyricsRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "find"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "artist": {
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "set"
+              },
+              "lines": {
+                "minItems": 1,
+                "maxItems": 400,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "startMs": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "endMs": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    }
+                  },
+                  "required": [
+                    "startMs",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "timebase": {
+                "type": "string",
+                "enum": [
+                  "recording",
+                  "other_release"
+                ]
+              }
+            },
+            "required": [
+              "action",
+              "lines",
+              "timebase"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "shift"
+              },
+              "shiftMs": {
+                "type": "integer",
+                "minimum": -600000,
+                "maximum": 600000
+              }
+            },
+            "required": [
+              "action",
+              "shiftMs"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "remove"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ChartLyricsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "applied"
+                  },
+                  "revisionId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+                  },
+                  "alignment": {
+                    "type": "string",
+                    "enum": [
+                      "estimated",
+                      "uncertain",
+                      "manual"
+                    ]
+                  }
+                },
+                "required": [
+                  "status",
+                  "revisionId",
+                  "alignment"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "untimed"
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "status",
+                  "lines"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "removed"
+                  },
+                  "revisionId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+                  }
+                },
+                "required": [
+                  "status",
+                  "revisionId"
+                ],
+                "additionalProperties": false
+              }
+            ]
           },
           "meta": {
             "type": "object",
@@ -10568,6 +10919,30 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "vocalActivity": {
+                    "type": "object",
+                    "properties": {
+                      "stepMs": {
+                        "type": "integer",
+                        "minimum": 20,
+                        "maximum": 1000
+                      },
+                      "levels": {
+                        "maxItems": 20000,
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100
+                        }
+                      }
+                    },
+                    "required": [
+                      "stepMs",
+                      "levels"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [

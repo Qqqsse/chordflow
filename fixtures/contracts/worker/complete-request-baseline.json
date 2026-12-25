@@ -177,7 +177,11 @@
           "endMs": 8000,
           "status": "uncertain"
         }
-      ]
+      ],
+      "vocalActivity": {
+        "stepMs": 100,
+        "levels": [0, 20, 85, 100]
+      }
     }
   },
   "artifacts": [

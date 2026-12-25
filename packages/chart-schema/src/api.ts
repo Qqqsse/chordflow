@@ -20,9 +20,10 @@ import { RecordingSyncSchema } from './recording-sync';
 /**
  * 1.1.0: personal library (`/me/*`); 1.2.0: job retry, worker status; 1.3.0: rights audit;
  * 1.4.0: audio uploads; 1.5.0: worker audio download; 1.6.0: `baseline` processor,
- * personal-mode audio imports; 1.7.0: chord timing in worker completions. All additive.
+ * personal-mode audio imports; 1.7.0: chord timing in worker completions;
+ * 1.8.0: lyrics of personal charts, vocal activity in worker completions. All additive.
  */
-export const API_VERSION = '1.7.0';
+export const API_VERSION = '1.8.0';
 
 export const ApiMetaSchema = z.strictObject({
   requestId: z.string().min(1).max(100),
@@ -276,6 +277,54 @@ export const NewRevisionDataSchema = z.strictObject({
   revision: z.int().min(1),
   status: z.literal('draft'),
 });
+
+// --- lyrics of personal charts (ADR-007) --------------------------------------------
+
+export const MAX_LYRIC_LINES = 400;
+export const MAX_LYRIC_LINE_LENGTH = 300;
+
+export const TimedLyricLineSchema = z.strictObject({
+  startMs: z.int().min(0),
+  /** When the line ends, if the source says so. */
+  endMs: z.int().min(0).optional(),
+  text: z.string().min(1).max(MAX_LYRIC_LINE_LENGTH),
+});
+export type TimedLyricLine = z.infer<typeof TimedLyricLineSchema>;
+
+export const ChartLyricsRequestSchema = z.discriminatedUnion('action', [
+  /** Looks the song up; without a title, by the title and performer of the import. */
+  z.strictObject({
+    action: z.literal('find'),
+    title: z.string().trim().min(1).max(200).optional(),
+    artist: z.string().trim().max(200).optional(),
+  }),
+  z.strictObject({
+    action: z.literal('set'),
+    lines: z.array(TimedLyricLineSchema).min(1).max(MAX_LYRIC_LINES),
+    /** `recording`: times of this very video. `other_release`: estimate the shift. */
+    timebase: z.enum(['recording', 'other_release']),
+  }),
+  z.strictObject({ action: z.literal('shift'), shiftMs: z.int().min(-600_000).max(600_000) }),
+  z.strictObject({ action: z.literal('remove') }),
+]);
+export type ChartLyricsRequest = z.infer<typeof ChartLyricsRequestSchema>;
+
+/** `uncertain`: no convincing place was found, the source's own times were kept. */
+export const LYRICS_ALIGNMENTS = ['estimated', 'uncertain', 'manual'] as const;
+export const LyricsAlignmentSchema = z.enum(LYRICS_ALIGNMENTS);
+export type LyricsAlignment = z.infer<typeof LyricsAlignmentSchema>;
+
+export const ChartLyricsDataSchema = z.discriminatedUnion('status', [
+  z.strictObject({
+    status: z.literal('applied'),
+    revisionId: OpaqueIdSchema,
+    alignment: LyricsAlignmentSchema,
+  }),
+  /** Lyrics were found without times; the reader marks where each line starts. */
+  z.strictObject({ status: z.literal('untimed'), lines: z.array(z.string()) }),
+  z.strictObject({ status: z.literal('removed'), revisionId: OpaqueIdSchema }),
+]);
+export type ChartLyricsData = z.infer<typeof ChartLyricsDataSchema>;
 
 export const PublishRequestSchema = z.strictObject({ revisionId: OpaqueIdSchema });
 export const PublishDataSchema = z.strictObject({

@@ -7,6 +7,7 @@ import type { ValidationIssue } from './issues';
 import {
   AlignedChordSchema,
   RECORDING_SYNC_SCHEMA_VERSION,
+  VocalActivitySchema,
   checkRecordingSyncSemantics,
 } from './recording-sync';
 import { JobErrorCodeSchema, ExternalJobStatusSchema, JobStateSchema } from './jobs';
@@ -30,9 +31,10 @@ import {
  * Bumped on any change to the worker-facing schemas; the worker refuses other majors.
  * 1.1.0: `GET /worker/jobs/{id}/audio` (authorized audio download).
  * 1.2.0: `baseline` processor (chord recognition from audio).
- * 1.3.0: optional `draft.timing` (chord times in the analysed recording). All additive.
+ * 1.3.0: optional `draft.timing` (chord times in the analysed recording).
+ * 1.4.0: optional `draft.timing.vocalActivity`. All additive.
  */
-export const GENERATION_CONTRACT_VERSION = '1.3.0';
+export const GENERATION_CONTRACT_VERSION = '1.4.0';
 
 /**
  * Headers of `GET /worker/jobs/{id}/audio`. The worker proves its lease in the
@@ -232,6 +234,7 @@ export const DraftTimingSchema = z.strictObject({
   timebase: z.literal('recording_start_ms'),
   recordingDurationMs: z.int().min(1),
   alignedChords: z.array(AlignedChordSchema).min(1).max(10_000),
+  vocalActivity: VocalActivitySchema.optional(),
 });
 export type DraftTiming = z.infer<typeof DraftTimingSchema>;
 

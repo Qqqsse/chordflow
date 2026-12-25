@@ -1,4 +1,4 @@
-"""`baseline` processor: authorized audio → chord-only draft (contract 1.3.0).
+"""`baseline` processor: authorized audio → chord-only draft (contract 1.4.0).
 
 Runs the numpy chord recogniser (`chords.analyze`) on the job's authorized
 audio and lays the chords out bar by bar, grouped into timed sections. Key,
@@ -18,6 +18,7 @@ from .baseline import load_wav
 from .chords import Bar, RecognizerConfig, analyze
 from .contracts import (
     AlignedChord,
+    VocalActivity,
     PIPELINE_STAGES,
     ArtifactManifestEntry,
     ChartLine,
@@ -48,6 +49,7 @@ from .pipeline import (
     authorized_audio,
     clean_line,
 )
+from .voice import STEP_MS, vocal_activity
 
 BARS_PER_LINE = 4
 LINES_PER_SECTION = 4
@@ -161,6 +163,7 @@ def run_baseline_pipeline(
         except ValueError:
             raise JobFailure("AUDIO_INVALID", "不支援這個 WAV 的取樣格式", retryable=False) from None
         analysis = analyze(samples, rate, recognition)
+        levels = vocal_activity(samples, rate)
         input_fingerprint = f"sha256:{audio.sha256}"
         duration = probe.duration_seconds
         duration_ms = max(1, milliseconds(len(samples) / rate))
@@ -281,6 +284,7 @@ def run_baseline_pipeline(
                 timebase="recording_start_ms",
                 recordingDurationMs=duration_ms,
                 alignedChords=chart.timing,
+                vocalActivity=VocalActivity(stepMs=STEP_MS, levels=levels),
             ),
         ),
         artifacts=manifest,

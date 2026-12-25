@@ -333,12 +333,20 @@ class AlignedChord(Strict):
     confidence: ModelConfidence = None  # type: ignore[assignment]
 
 
+class VocalActivity(Strict):
+    """Percentile per step of how much the recording sounds like singing."""
+
+    stepMs: int = Field(ge=20, le=1000)
+    levels: list[Annotated[int, Field(ge=0, le=100)]] = Field(max_length=20_000)
+
+
 class DraftTiming(Strict):
     """When each chord sounds in the analysed recording; never part of the chart itself."""
 
     timebase: Literal["recording_start_ms"]
     recordingDurationMs: int = Field(ge=1)
     alignedChords: list[AlignedChord] = Field(min_length=1, max_length=10_000)
+    vocalActivity: VocalActivity = None  # type: ignore[assignment]
 
 
 class Draft(Strict):

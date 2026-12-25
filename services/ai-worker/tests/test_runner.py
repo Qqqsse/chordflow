@@ -322,6 +322,8 @@ def test_baseline_turns_audio_into_a_chord_draft(
     first_g = timing["alignedChords"][symbols.index("G")]
     assert abs(first_g["startMs"] - 2000) < 400
     assert "confidence" not in first_g
+    assert timing["vocalActivity"]["stepMs"] == 100
+    assert len(timing["vocalActivity"]["levels"]) == 100
     # Only derived data is stored, never the audio itself.
     assert {p.name for p in tmp_path.rglob("*") if p.is_file()} == {
         "source_metadata.json",
