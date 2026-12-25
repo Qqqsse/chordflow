@@ -32,7 +32,11 @@ export const VIEWER_SHORTCUTS: Readonly<Record<string, ViewerAction>> = {
 /** Autoscroll toggle key (handled separately because it is not a reducer action). */
 export const AUTOSCROLL_KEY = 'p';
 
-const NO_CHORDS: readonly TimedChord[] = [];
+export interface ViewerPlayback {
+  videoId: string;
+  chords: readonly TimedChord[];
+  lyrics: readonly TimedChord[];
+}
 
 export function ChartViewer({
   chart,
@@ -41,8 +45,8 @@ export function ChartViewer({
   onStateChange,
 }: {
   chart: ChartDocument;
-  /** The video this chart was made from and when each chord sounds in it. */
-  playback?: { videoId: string; chords: readonly TimedChord[] } | null;
+  /** The video this chart was made from and when each chord and lyric line sounds in it. */
+  playback?: ViewerPlayback | null;
   /** e.g. the signed-in reader's saved preferences. */
   initialState?: ViewerState;
   /** Called after each change made by the reader (not for the initial state). */
@@ -57,7 +61,7 @@ export function ChartViewer({
   }, [state, onStateChange]);
   const autoscroll = useAutoscroll(state.scrollSpeed);
   const { toggle: toggleAutoscroll } = autoscroll;
-  const video = useVideoPlayback(playback?.chords ?? NO_CHORDS);
+  const video = useVideoPlayback(playback?.chords, playback?.lyrics);
   const [following, setFollowing] = useState(true);
   const continuous = state.readingMode === 'continuous';
   useFollowChord(
@@ -114,6 +118,7 @@ export function ChartViewer({
       display={display}
       fontSize={state.fontSize}
       activeChordId={video.activeChordId}
+      activeLineId={video.activeLineId}
     />
   );
   const pages = state.readingMode === 'pages' && (

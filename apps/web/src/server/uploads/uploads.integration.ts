@@ -6,7 +6,7 @@ import {
   WorkerCompleteRequestSchema,
   type GenerationJobCreateRequest,
 } from '@chordflow/chart-schema';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import completeFixture from '../../../../../fixtures/contracts/worker/complete-request-baseline.json';
 import createFixture from '../../../../../fixtures/contracts/worker/job-create-request.json';
@@ -28,6 +28,8 @@ import { generationJobEvents } from '../db/jobs-schema';
 import { audioRightsDeclarations, audioUploads } from '../db/uploads-schema';
 import { getJob, retryJob, submitJob } from '../jobs/service';
 import { claimJob, completeJob, leasedJobSource } from '../jobs/worker-service';
+import { lyricsOrigin } from '@/lib/lyrics/origin';
+import { updateChartLyrics } from '../lyrics/service';
 import * as t from '../db/schema';
 import type { UploadConfig } from './config';
 import { importFromUrl } from './import';
@@ -383,6 +385,135 @@ export function uploadsIntegrationSuite(getHandle: () => DatabaseHandle): void {
       await expectProblem(obtainUploadAudio(db, config, sourceId), 'AUDIO_NOT_AVAILABLE');
     });
 
+    /** ADR-007, on the imported song (four chords of two seconds). All lyrics are invented. */
+    const checkLyrics = async (arrangementId: string, on: UploadConfig) => {
+      const repo = createPgCatalog(db);
+      const published = async () => {
+        const revision = await repo.getPublishedRevision(arrangementId);
+        if (revision === null) throw new Error('nothing is published');
+        const playback = await getChartPlayback(db, revision.document);
+        const lines = revision.document.sections.flatMap((s) => s.lines);
+        return { revision, playback, lines };
+      };
+      const asked: unknown[] = [];
+      const site = (lyrics: { synced?: string; plain?: string } | null): typeof fetch => {
+        return (_input, init) => {
+          asked.push(JSON.parse(typeof init?.body === 'string' ? init.body : '{}'));
+          return Promise.resolve(
+            lyrics === null
+              ? Response.json(
+                  { error: { code: 'LYRICS_NOT_FOUND', message: 'x' } },
+                  { status: 404 },
+                )
+              : Response.json({
+                  lyrics: {
+                    provider: 'lrclib',
+                    id: '7',
+                    title: '匯入的歌',
+                    artist: '測試歌手',
+                    durationSeconds: 8,
+                    syncedLyrics: lyrics.synced ?? null,
+                    plainLyrics: lyrics.plain ?? null,
+                  },
+                }),
+          );
+        };
+      };
+      const find = (fetcher: typeof fetch, title?: string) =>
+        updateChartLyrics(
+          db,
+          admin.userId,
+          on.urlImporter,
+          arrangementId,
+          { action: 'find', ...(title === undefined ? {} : { title }) },
+          fetcher,
+        );
+      const change = (request: Parameters<typeof updateChartLyrics>[4]) =>
+        updateChartLyrics(db, admin.userId, null, arrangementId, request);
+
+      const before = await published();
+      expect(before.playback?.lyrics).toEqual([]);
+      await expectProblem(find(site(null)), 'LYRICS_NOT_FOUND');
+      await expectProblem(change({ action: 'find' }), 'SERVICE_UNAVAILABLE');
+      await expectProblem(change({ action: 'shift', shiftMs: 500 }), 'VALIDATION_FAILED');
+      expect(await find(site({ plain: '第一句\n第二句' }), '別的歌名')).toEqual({
+        status: 'untimed',
+        lines: ['第一句', '第二句'],
+      });
+      // Only the song and its performer leave the server.
+      expect(asked).toEqual([
+        { title: '匯入的歌', artist: null, durationSeconds: 8 },
+        { title: '別的歌名', artist: null, durationSeconds: 8 },
+      ]);
+      expect((await published()).revision.id).toBe(before.revision.id);
+
+      const applied = await find(site({ synced: '[00:02.00]晨光走過\n[00:06.00]小路' }));
+      const after = await published();
+      // Too little singing in this fixture to place the lines: said, not guessed.
+      expect(applied).toEqual({
+        status: 'applied',
+        revisionId: after.revision.id,
+        alignment: 'uncertain',
+      });
+      expect(after.revision.parentRevisionId).toBe(before.revision.id);
+      expect(after.lines.map((l) => l.text)).toEqual(['', '晨光走過', '小路']);
+      expect(after.revision.document.language).toBe('zh');
+      expect(lyricsOrigin(after.revision.document)).toMatchObject({
+        source: 'lrclib',
+        track: '匯入的歌 － 測試歌手',
+      });
+      // The same chords at the same times, and the lines have theirs; none of it in the chart.
+      expect(after.playback?.chords).toEqual(before.playback?.chords);
+      expect(after.playback?.lyrics.map((l) => l.startMs)).toEqual([2000, 6000]);
+      expect(JSON.stringify(after.revision.document)).not.toContain('startMs');
+
+      await change({ action: 'shift', shiftMs: -1500 });
+      const moved = await published();
+      expect(moved.playback?.lyrics.map((l) => l.startMs)).toEqual([500, 4500]);
+      expect(lyricsOrigin(moved.revision.document)?.alignment).toBe('manual');
+
+      await change({
+        action: 'set',
+        timebase: 'recording',
+        // The second line would last longer than the recording does.
+        lines: [
+          { startMs: 4000, text: '自己貼的' },
+          { startMs: 7500, text: '唱到最後的一句' },
+        ],
+      });
+      const pasted = await published();
+      expect(pasted.lines.map((l) => l.text)).toEqual(['', '自己貼的', '唱到最後的一句']);
+      expect(pasted.playback?.lyrics.at(-1)?.endMs).toBe(8000);
+
+      await change({ action: 'remove' });
+      const cleared = await published();
+      expect(cleared.lines.map((l) => l.text)).toEqual(['']);
+      expect(lyricsOrigin(cleared.revision.document)).toBeNull();
+      expect(cleared.playback).toEqual(before.playback);
+      expect((await repo.getArrangement(arrangementId))?.visibility).toBe('private');
+
+      // Charts that are not a personal import never get lyrics this way.
+      const [shared] = await db
+        .select({ id: t.arrangements.id })
+        .from(t.arrangements)
+        .where(
+          and(
+            eq(t.arrangements.personalOnly, false),
+            isNotNull(t.arrangements.publishedRevisionId),
+          ),
+        );
+      if (shared !== undefined) {
+        await expectProblem(
+          updateChartLyrics(db, admin.userId, null, shared.id, { action: 'remove' }),
+          'LYRICS_NOT_SUPPORTED',
+        );
+      }
+      await expectProblem(
+        updateChartLyrics(db, admin.userId, null, 'arr_none', { action: 'remove' }),
+        'ARRANGEMENT_NOT_FOUND',
+      );
+    };
+
     it('imports a video as a private upload whose charts can never be shared', async () => {
       const videoId = 'abcdefghij1';
       const audio = wavBytes(1024, 21);
@@ -542,6 +673,8 @@ export function uploadsIntegrationSuite(getHandle: () => DatabaseHandle): void {
       if (editedChart === null) throw new Error('the edited revision is missing');
       const kept = await getChartPlayback(db, editedChart.document);
       expect(kept?.chords.map((c) => c.id)).toEqual(['ch_1_1_1', 'ch_1_1_3', 'ch_1_1_4']);
+
+      await checkLyrics(done.arrangementId, on);
 
       // The recording is as private as its only chart.
       const [mapping] = await repo.listCompatibilities({ arrangementId: done.arrangementId });

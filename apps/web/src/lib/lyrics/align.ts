@@ -16,6 +16,8 @@ const SAME_PLACE_MS = 1500;
  * owner's two songs the right lyrics led by 13 and 21, the wrong ones by less than 1.
  */
 const CONVINCING_LEAD = 6;
+/** A few lines fit many places by chance. */
+const ENOUGH_LINES = 8;
 
 export interface Shift {
   shiftMs: number;
@@ -27,7 +29,7 @@ export function estimateShift(
   activity: VocalActivity | undefined,
 ): Shift {
   const none: Shift = { shiftMs: 0, convincing: false };
-  if (activity === undefined || lines.length === 0) return none;
+  if (activity === undefined || lines.length < ENOUGH_LINES) return none;
   const { stepMs, levels } = activity;
   const n = levels.length;
   const total = [0];

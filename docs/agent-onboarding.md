@@ -308,6 +308,7 @@ docker compose --env-file .env.example --profile worker --profile tools config -
 | `docs/audio-sources.md`        | 授權音訊來源設計與擁有者決定（ADR-003，已接受）           |
 | `docs/chord-recognition.md`    | 和弦辨識：GPU 環境、numpy 基準、評估工具與結果（M8-3）    |
 | `docs/personal-url-import.md`  | 個人模式：貼 YouTube 連結匯入（ADR-004，已接受）          |
+| `docs/lyrics.md`               | 個人譜的歌詞：查詢、對齊、排版（ADR-007，已接受）         |
 | `docs/generation-jobs.md`      | 生成任務、租約、mock 流程、審查                           |
 | `docs/local-deployment.md`     | Docker Compose、備份、公開前檢查清單                      |
 | `docs/testing.md`              | 測試分層、Playwright、PostgreSQL 整合、跨語言 fixtures    |

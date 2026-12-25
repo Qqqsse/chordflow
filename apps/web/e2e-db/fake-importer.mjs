@@ -1,7 +1,7 @@
 /**
  * Stand-in for the owner's private URL importer (docs/personal-url-import.md,
- * interface v1). It never touches the network: every "video" is the same
- * synthesized C–G–Am–F progression.
+ * interface v1.1). It never touches the network: every "video" is the same
+ * synthesized C–G–Am–F progression, and all lyrics are invented.
  */
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -45,6 +45,11 @@ function synthWav(secondsPerChord) {
   return Buffer.concat([header, data]);
 }
 
+const LYRICS = {
+  合成測試歌曲: { synced: '[00:03.20]晨光走過小路\n[00:06.20]風把名字吹散' },
+  沒有時間的歌: { plain: '慢慢數著第一句\n輕輕唱完第二句' },
+};
+
 const json = (response, status, body) => {
   response.writeHead(status, { 'content-type': 'application/json' });
   response.end(JSON.stringify(body));
@@ -52,7 +57,7 @@ const json = (response, status, body) => {
 
 createServer((request, response) => {
   if (request.url === '/healthz') {
-    json(response, 200, { status: 'ok', interfaceVersion: '1.0.0' });
+    json(response, 200, { status: 'ok', interfaceVersion: '1.1.0' });
     return;
   }
   let body = '';
@@ -60,6 +65,26 @@ createServer((request, response) => {
   request.on('end', () => {
     if (request.headers.authorization !== `Bearer ${TOKEN}`) {
       json(response, 401, { error: { code: 'UNAUTHORIZED', message: 'x' } });
+      return;
+    }
+    if (request.url === '/v1/lyrics') {
+      const { title } = JSON.parse(body);
+      const found = LYRICS[title];
+      if (found === undefined) {
+        json(response, 404, { error: { code: 'LYRICS_NOT_FOUND', message: 'x' } });
+        return;
+      }
+      json(response, 200, {
+        lyrics: {
+          provider: 'lrclib',
+          id: '7',
+          title,
+          artist: '測試歌手',
+          durationSeconds: 12,
+          syncedLyrics: found.synced ?? null,
+          plainLyrics: found.plain ?? null,
+        },
+      });
       return;
     }
     const id = new URL(JSON.parse(body).url).searchParams.get('v');

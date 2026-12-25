@@ -35,6 +35,7 @@ export async function installFakePlayer(page: Page) {
   return {
     requested,
     setPosition: (seconds: number) => run(`setPosition(${String(seconds)})`),
+    play: () => run('state = 1, report()'),
     fail: (code: number) => run(`fail(${String(code)})`),
     lastSeek: () => run<number | undefined>('window.lastSeek'),
     playRequested: () => run<boolean | undefined>('window.playRequested'),

@@ -1,4 +1,5 @@
 import type { AudioImportOrigin } from '@chordflow/chart-schema';
+import { z } from 'zod';
 import { ApiProblem } from '@/lib/api/handler';
 import { parseSourceUrl } from '../source-url';
 import type { UploadConfig } from './config';
@@ -114,4 +115,51 @@ export async function fetchImport(
     title: title === '' ? videoId : title,
     artist: artist === '' ? null : artist,
   };
+}
+
+/** The importer itself waits at most ten seconds for each of its few queries. */
+const LYRICS_TIMEOUT_MS = 70_000;
+const MAX_LYRICS_TEXT = 60_000;
+
+const FoundLyricsSchema = z.object({
+  lyrics: z.object({
+    provider: z.literal('lrclib'),
+    id: z.string().max(64),
+    title: z.string().max(500),
+    artist: z.string().max(500),
+    syncedLyrics: z.string().max(MAX_LYRICS_TEXT).nullable(),
+    plainLyrics: z.string().max(MAX_LYRICS_TEXT).nullable(),
+  }),
+});
+export type FoundLyrics = z.infer<typeof FoundLyricsSchema>['lyrics'];
+
+/** Interface v1.1 (ADR-007, docs/lyrics.md): lyrics by song and performer, nothing else is sent. */
+export async function fetchLyrics(
+  importer: NonNullable<UploadConfig['urlImporter']>,
+  song: { title: string; artist: string | null; durationSeconds: number | null },
+  fetcher: typeof fetch = fetch,
+): Promise<FoundLyrics> {
+  const response = await fetcher(`${importer.url}/v1/lyrics`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${importer.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify(song),
+    cache: 'no-store',
+    redirect: 'error',
+    signal: AbortSignal.timeout(LYRICS_TIMEOUT_MS),
+  }).catch(() => {
+    throw new ApiProblem(503, 'SERVICE_UNAVAILABLE', 'The importer is not running');
+  });
+  const reply: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const code = (reply as { error?: { code?: unknown } } | null)?.error?.code;
+    if (code === 'LYRICS_NOT_FOUND') {
+      throw new ApiProblem(404, 'LYRICS_NOT_FOUND', 'No matching lyrics were found');
+    }
+    throw new ApiProblem(502, 'LYRICS_LOOKUP_FAILED', 'The lyrics lookup failed');
+  }
+  const parsed = FoundLyricsSchema.safeParse(reply);
+  if (!parsed.success) {
+    throw new ApiProblem(502, 'LYRICS_LOOKUP_FAILED', 'The importer sent an unexpected response');
+  }
+  return parsed.data.lyrics;
 }

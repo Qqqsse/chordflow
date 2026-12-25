@@ -93,6 +93,7 @@ worker 只領取自己支援的處理器的任務（`WORKER_PROCESSOR_MODE`）�
 | `llm_reviewer`           | `disabled` 或測試用 `fake`（見下）                                               |
 | `draft_producer`         | 產生品質報告與 manifest                                                          |
 
+- `draft.timing.vocalActivity`（契約 1.4.0，可省略）：每 `stepMs` 毫秒一個 0–100 的相對值，表示有多像歌聲，只用來對齊歌詞。
 - 空行分段；重複出現的段落視為副歌。歌詞會轉成 NFC、去除控制字元。
 - **不捏造信心值**：mock 的 `overallConfidence` 一律為 `null`，契約也禁止 `synthetic_mock` 帶信心值；
   每個段落都有一個 `synthetic_output` 標記，審查頁顯示「合成草稿，未經音訊分析」。

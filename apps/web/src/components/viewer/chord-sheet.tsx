@@ -7,6 +7,7 @@ import { ChordLabel } from './chord-label';
 import { layoutLine, type LineLayout, type LineUnit } from './line-layout';
 
 const ActiveChord = createContext<string | null>(null);
+const ActiveLine = createContext<string | null>(null);
 
 /** Attributes of a chord's element; the one sounding in the video is marked. */
 function useChordAttributes(id: string) {
@@ -57,6 +58,7 @@ function Line({
   display: ChartDisplay;
   starts: ReadonlySet<string>;
 }) {
+  const sung = useContext(ActiveLine) === layout.lineId;
   if (layout.kind === 'blank') {
     return <div className="sheet-blank" data-line-id={layout.lineId} aria-hidden="true" />;
   }
@@ -84,7 +86,11 @@ function Line({
     );
   }
   return (
-    <p className="sheet-line" data-line-id={layout.lineId}>
+    <p
+      className="sheet-line"
+      data-line-id={layout.lineId}
+      {...(sung ? { 'data-sung': 'true' } : {})}
+    >
       {layout.leadingChordIds.map((id) => (
         <AnchoredChord key={id} id={id} text="" display={display} />
       ))}
@@ -121,12 +127,15 @@ export function ChordSheet({
   display,
   fontSize,
   activeChordId = null,
+  activeLineId = null,
 }: {
   chart: ChartDocument;
   display: ChartDisplay;
   fontSize: number;
   /** The chord sounding in the video, if any. */
   activeChordId?: string | null;
+  /** The lyric line being sung in the video, if any. */
+  activeLineId?: string | null;
 }) {
   const starts = barStarts(chart);
   return (
@@ -137,9 +146,11 @@ export function ChordSheet({
       data-testid="chord-sheet"
     >
       <ActiveChord value={activeChordId}>
-        {chart.sections.map((section) => (
-          <Section key={section.id} section={section} display={display} starts={starts} />
-        ))}
+        <ActiveLine value={activeLineId}>
+          {chart.sections.map((section) => (
+            <Section key={section.id} section={section} display={display} starts={starts} />
+          ))}
+        </ActiveLine>
       </ActiveChord>
     </div>
   );

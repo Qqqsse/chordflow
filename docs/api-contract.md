@@ -109,7 +109,7 @@
 - 格式依檔頭判斷，不是 WAV／FLAC／MP3／OGG／M4A 回 415 `UNSUPPORTED_AUDIO_FORMAT`；容量不足 409 `QUOTA_EXCEEDED`；
   聲明沒勾或版本不是目前版本回 422 `VALIDATION_FAILED`。看不到的上傳與不存在一樣回 404 `UPLOAD_NOT_FOUND`。
 
-API 契約版本 1.7.0（1.1.0 個人譜庫；1.2.0 任務重試與 worker 狀態；1.3.0 權利稽核紀錄；1.4.0 音訊上傳；1.5.0 worker 下載音訊；1.6.0 `baseline` 處理器與個人模式匯入；1.7.0 worker 完成回報可附和弦時間；都向下相容）；envelope 的 `meta.schemaVersion` 使用同一個版本號。
+API 契約版本 1.8.0（1.1.0 個人譜庫；1.2.0 任務重試與 worker 狀態；1.3.0 權利稽核紀錄；1.4.0 音訊上傳；1.5.0 worker 下載音訊；1.6.0 `baseline` 處理器與個人模式匯入；1.7.0 worker 完成回報可附和弦時間；1.8.0 個人譜的歌詞、worker 完成回報可附人聲活動；都向下相容）；envelope 的 `meta.schemaVersion` 使用同一個版本號。
 
 ## 搜尋
 

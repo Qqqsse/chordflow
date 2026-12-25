@@ -37,3 +37,33 @@
 | 404  | `LYRICS_NOT_FOUND` | 查不到歌名與歌手都相符的歌詞   |
 | 422  | `INVALID_REQUEST`  | 內容不正確                     |
 | 502  | `LYRICS_FAILED`    | 歌詞資料庫沒有回應或回應不正確 |
+
+## 對齊與排版
+
+1. **讀取**（`apps/web/src/lib/lyrics/lrc.ts`）：LRC 的時間、重複句、停頓（只有時間沒有文字的行）；去掉作詞、作曲等資訊。
+2. **找出影片差幾秒**（`align.ts`）：歌詞時間是照發行版本，影片開頭常多幾秒。worker 另外回報「人聲活動」
+   （`services/ai-worker/.../voice.py`，契約 1.4.0 的 `draft.timing.vocalActivity`）：樂器的泛音穩定，歌聲會滑動、
+   抖動，依此給每 0.1 秒一個 0–100 的相對值；不需要模型。程式在 −60～+150 秒之間找歌詞最吻合、而且每句開頭活動上升
+   的位置。最佳位置要比其他位置高出 6 分、歌詞至少 8 句，才算找到（`estimated`）；否則保留原本的時間並在畫面說明
+   （`uncertain`）。整首歌只移動一個固定的秒數，影片另外剪接過的歌會對不準。
+3. **把和弦寫到字上**（`apply-lyrics.ts`）：和弦的 id、順序與時間都不變，只改寫在哪裡。每行依字數推估唱到哪個字，
+   和弦放在最接近的字上方（英文以單字為單位）。連續 3 小節以上沒有歌詞的地方獨立成前奏、間奏、尾奏。
+4. **儲存**（`server/lyrics/service.ts`）：每次變更都是新的修訂，並有自己的 RecordingSync（1.1.0，`alignedLyrics`），
+   歌詞時間不進和弦譜；個人譜直接可看（同 ADR-006）。來源與對齊方式記在 `extensions["x-chordflow.lyrics"]`。
+
+擁有者的兩首歌（音訊與歌詞都不在 repo）實測：正確的歌詞領先其他位置 13 與 21 分，偏移 +4.4 與 +3.8 秒；故意配錯的歌詞
+領先不到 1 分，會回報不確定。只有兩首歌，門檻之後可能要調整。
+
+## 使用
+
+- 貼連結產生譜時會自動找歌詞；找不到時譜照常打開。
+- 譜頁的「歌詞」區：自動找、用歌名找、自己貼上、提早／延後（先預覽，按儲存才生效）、移除。
+- 沒有時間的歌詞：播放影片，每句開始時按一下按鈕標出時間。
+- 這個版本之前產生的譜沒有人聲活動資料，歌詞可以加，但不會自動對齊；重新產生即可。
+
+`PUT /api/v1/arrangements/{id}/lyrics`（管理員、只限個人匯入的譜）：`find`、`set`、`shift`、`remove`，見 OpenAPI。
+
+## 測試
+
+- 公開 repo：`lib/lyrics/lyrics.test.ts`、`uploads.integration.ts`（`checkLyrics`）、`e2e-db/url-import.spec.ts`、
+  worker `tests/test_voice.py`。私有 repo：`tests/test_lyrics.py`。歌詞全部是虛構的，不連網。

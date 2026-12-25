@@ -77,6 +77,8 @@ describe('estimateShift', () => {
     expect(estimateShift(SONG, undefined)).toEqual(none);
     expect(estimateShift(SONG, { stepMs: 100, levels: [] })).toEqual(none);
     expect(estimateShift([], activityOf(0))).toEqual(none);
+    // Two lines fit almost anywhere.
+    expect(estimateShift(SONG.slice(0, 2), activityOf(4400))).toEqual(none);
   });
 });
 

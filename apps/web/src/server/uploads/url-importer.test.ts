@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiProblem } from '@/lib/api/handler';
-import { fetchImport, headerText, importableVideoId } from './url-importer';
+import { fetchImport, fetchLyrics, headerText, importableVideoId } from './url-importer';
 
 const VIDEO = 'abcdefghij1';
 const importer = { url: 'http://importer.test', token: 'k'.repeat(32) };
@@ -88,5 +88,44 @@ describe('personal-mode importer client', () => {
     expect(headerText('%E0%A4%A')).toBe('');
     const long = headerText(encodeURIComponent('🎸'.repeat(150)));
     expect(long).toBe('🎸'.repeat(100));
+  });
+});
+
+describe('lyrics lookup', () => {
+  const song = { title: '晨光小路', artist: null, durationSeconds: 200 };
+  const found = {
+    provider: 'lrclib',
+    id: '7',
+    title: '晨光小路',
+    artist: '測試歌手',
+    durationSeconds: 200,
+    syncedLyrics: '[00:01.00]合成的一句',
+    plainLyrics: null,
+  };
+
+  it('sends the song and nothing else', async () => {
+    let sent: RequestInit | undefined;
+    const lyrics = await fetchLyrics(importer, song, (_url, init) => {
+      sent = init;
+      return Promise.resolve(Response.json({ lyrics: found }));
+    });
+    expect(lyrics.syncedLyrics).toBe('[00:01.00]合成的一句');
+    expect(sent?.body).toBe(JSON.stringify(song));
+  });
+
+  it.each([
+    [404, { error: { code: 'LYRICS_NOT_FOUND' } }, '404 LYRICS_NOT_FOUND'],
+    [404, { error: { code: 'NOT_FOUND' } }, '502 LYRICS_LOOKUP_FAILED'],
+    [502, { error: { code: 'LYRICS_FAILED' } }, '502 LYRICS_LOOKUP_FAILED'],
+    [200, { lyrics: { ...found, syncedLyrics: 7 } }, '502 LYRICS_LOOKUP_FAILED'],
+    [200, null, '502 LYRICS_LOOKUP_FAILED'],
+  ])('maps %i %j', async (status, body, code) => {
+    const reply = answer(Response.json(body, { status }));
+    expect(await codeOf(fetchLyrics(importer, song, reply))).toBe(code);
+  });
+
+  it('reports an importer that is not running', async () => {
+    const down: typeof fetch = () => Promise.reject(new TypeError('fetch failed'));
+    expect(await codeOf(fetchLyrics(importer, song, down))).toBe('503 SERVICE_UNAVAILABLE');
   });
 });

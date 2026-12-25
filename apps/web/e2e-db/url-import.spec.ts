@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { E2E_ADMIN } from '../../../playwright.config';
 import { installFakePlayer } from './fake-player';
 import { runWorker } from './run-worker';
@@ -19,6 +19,10 @@ async function paste(page: Page, url: string) {
   await form.getByLabel('YouTube 影片網址').fill(url);
   await form.getByRole('button', { name: '產生和弦譜' }).click();
 }
+
+/** The words alone: in the page, chord names stand between the pieces of a line. */
+const words = (scope: Locator) => async () =>
+  (await scope.locator('.lyric').allTextContents()).join('').replaceAll('\u00a0', '');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -41,7 +45,9 @@ test('a pasted link becomes a private chord chart', async ({ page, baseURL }) =>
   await expect(summary).toContainText('原調C');
   await expect(summary).toContainText('Capo不夾');
   const sheet = page.getByTestId('chord-sheet');
-  await expect(sheet.locator('.sheet-bar').first()).toBeVisible();
+  // The lyrics were looked up on the way and stand under their chords.
+  await expect.poll(words(sheet)).toContain('晨光走過小路');
+  await expect(sheet.locator('.anchor').first()).toBeVisible();
   const names = await sheet.locator('.chord-label').allTextContents();
   expect(names.filter((name, n) => name !== names[n - 1])).toEqual(['C', 'G', 'Am', 'F']);
 
@@ -76,7 +82,7 @@ test('the video plays beside the chart and marks the chord that sounds', async (
 
   // The synthesized song is C–G–Am–F, evenly divided.
   const sheet = page.getByTestId('chord-sheet');
-  const sounding = sheet.locator('[aria-current="true"]');
+  const sounding = sheet.locator('[aria-current="true"] .chord-label');
   await expect(sounding).toHaveText('C');
   const bars = sheet.locator('[data-chord-id]');
   const last = bars.last();
@@ -95,6 +101,74 @@ test('the video plays beside the chart and marks the chord that sounds', async (
   await expect(page.getByTitle('YouTube 播放器')).toHaveCount(0);
   await expect(sheet).toBeVisible();
   expect(violations).toEqual([]);
+});
+
+test('lyrics can be moved, replaced, marked by ear and removed', async ({ page }) => {
+  const player = await installFakePlayer(page);
+  await openUploads(page);
+  await page.goto(chartUrl);
+  const panel = page.getByTestId('lyrics-panel');
+  const sheet = page.getByTestId('chord-sheet');
+  await expect(panel).toContainText('LRCLIB（合成測試歌曲 － 測試歌手）');
+  const chords = await sheet.locator('.chord-label').allTextContents();
+
+  // The line that is sung is marked, and moving the lyrics moves the mark before saving.
+  await page.getByRole('button', { name: /播放影片/ }).click();
+  await expect.poll(() => player.requested.length).toBe(1);
+  await player.setPosition(3.5);
+  const sung = sheet.locator('[data-sung="true"]');
+  await expect.poll(words(sung)).toContain('晨光走過小路');
+  await panel.getByRole('button', { name: '歌詞延後 0.5 秒' }).click();
+  await expect(page.getByTestId('lyrics-shift')).toContainText('延後 0.5 秒');
+  await player.setPosition(3.5);
+  await expect(sung).toHaveCount(0);
+  await panel.getByRole('button', { name: '儲存調整' }).click();
+  await expect(page.getByTestId('lyrics-shift')).toHaveCount(0);
+  await player.setPosition(3.5);
+  await expect(sung).toHaveCount(0);
+  await page.getByRole('button', { name: '關閉影片' }).click();
+
+  // Nothing found: the chart keeps what it has.
+  await panel.getByRole('button', { name: '換一份歌詞' }).click();
+  const search = panel.getByRole('form', { name: '用歌名找歌詞' });
+  await search.getByLabel('歌名').fill('不存在的歌');
+  await search.getByRole('button', { name: '找歌詞' }).click();
+  await expect(page.getByTestId('lyrics-status')).toContainText('找不到相符的歌詞');
+  await expect.poll(words(sheet)).toContain('晨光走過小路');
+
+  // Lyrics without times: the reader marks each line while listening.
+  await search.getByLabel('歌名').fill('沒有時間的歌');
+  await search.getByRole('button', { name: '找歌詞' }).click();
+  const tapper = page.getByTestId('lyrics-tapper');
+  await tapper.getByRole('button', { name: /播放影片/ }).click();
+  await expect.poll(() => player.requested.length).toBe(2);
+  const mark = tapper.getByRole('button', { name: /這一句開始唱時按下/ });
+  // Nothing can be marked before the song plays.
+  await expect(mark).toBeDisabled();
+  await player.play();
+  await player.setPosition(3.1);
+  await expect(mark).toBeEnabled();
+  await mark.click();
+  await expect(mark).toContainText('輕輕唱完第二句');
+  await player.setPosition(9.1);
+  await mark.click();
+  await tapper.getByRole('button', { name: '儲存歌詞' }).click();
+  await expect.poll(words(sheet)).toContain('慢慢數著第一句');
+  expect(await words(sheet)()).not.toContain('晨光');
+  await expect(panel).toContainText('自己貼上');
+
+  // LRC text is read directly.
+  await panel.getByRole('button', { name: '自己貼上' }).click();
+  const paste = panel.getByRole('form', { name: '貼上歌詞' });
+  await paste.getByLabel(/歌詞/).fill('[00:03.00]貼上的句子');
+  await paste.getByRole('button', { name: '套用歌詞' }).click();
+  await expect.poll(words(sheet)).toContain('貼上的句子');
+
+  await panel.getByRole('button', { name: '移除歌詞' }).click();
+  await expect(panel).toContainText('還沒有歌詞');
+  await expect(sheet.locator('.sheet-bar').first()).toBeVisible();
+  // Through all of this no chord was lost, repeated or reordered.
+  expect(await sheet.locator('.chord-label').allTextContents()).toEqual(chords);
 });
 
 test('links that cannot be imported are explained', async ({ page }) => {

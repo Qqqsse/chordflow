@@ -13,13 +13,19 @@ const TICK_MS = 80;
 const HANDSHAKE_MS = 250;
 const STOPPED: Clock = { timeMs: 0, at: 0, rate: 1, playing: false };
 
-/** Follows the embedded player and reports which chord is sounding. */
-export function useVideoPlayback(chords: readonly TimedChord[]) {
+const NOTHING: readonly TimedChord[] = [];
+
+/** Follows the embedded player and reports which chord sounds and which line is sung. */
+export function useVideoPlayback(
+  chords: readonly TimedChord[] = NOTHING,
+  lines: readonly TimedChord[] = NOTHING,
+) {
   const frame = useRef<HTMLIFrameElement>(null);
   const clock = useRef<Clock>(STOPPED);
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [activeChordId, setActiveChordId] = useState<string | null>(null);
+  const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<number | null>(null);
 
   const send = useCallback((message: string) => {
@@ -56,15 +62,24 @@ export function useVideoPlayback(chords: readonly TimedChord[]) {
       if (connected) clearInterval(handshake);
       else send(LISTEN_MESSAGE);
     }, HANDSHAKE_MS);
-    const tick = setInterval(() => {
-      setActiveChordId(chordAt(chords, clockNow(clock.current, performance.now())));
-    }, TICK_MS);
     return () => {
       window.removeEventListener('message', onMessage);
       clearInterval(handshake);
+    };
+  }, [open, send]);
+
+  // Apart from the connection: new times (moved lyrics) must not restart the player's handshake.
+  useEffect(() => {
+    if (!open) return undefined;
+    const tick = setInterval(() => {
+      const now = clockNow(clock.current, performance.now());
+      setActiveChordId(chordAt(chords, now));
+      setActiveLineId(chordAt(lines, now));
+    }, TICK_MS);
+    return () => {
       clearInterval(tick);
     };
-  }, [open, chords, send]);
+  }, [open, chords, lines]);
 
   const start = useCallback(() => {
     clock.current = STOPPED;
@@ -77,19 +92,41 @@ export function useVideoPlayback(chords: readonly TimedChord[]) {
     setOpen(false);
     setPlaying(false);
     setActiveChordId(null);
+    setActiveLineId(null);
     setErrorCode(null);
   }, []);
+
+  const seekTo = useCallback(
+    (ms: number) => {
+      clock.current = { ...clock.current, timeMs: ms, at: performance.now() };
+      send(commandMessage('seekTo', [ms / 1000, true]));
+      send(commandMessage('playVideo'));
+    },
+    [send],
+  );
 
   const seekToChord = useCallback(
     (id: string) => {
       const chord = chords.find((c) => c.id === id);
-      if (chord === undefined) return;
-      clock.current = { ...clock.current, timeMs: chord.startMs, at: performance.now() };
-      send(commandMessage('seekTo', [chord.startMs / 1000, true]));
-      send(commandMessage('playVideo'));
+      if (chord !== undefined) seekTo(chord.startMs);
     },
-    [chords, send],
+    [chords, seekTo],
   );
 
-  return { frame, open, playing, activeChordId, errorCode, start, close, seekToChord };
+  /** Where the player is now, in milliseconds. */
+  const position = useCallback(() => clockNow(clock.current, performance.now()), []);
+
+  return {
+    frame,
+    open,
+    playing,
+    activeChordId,
+    activeLineId,
+    errorCode,
+    start,
+    close,
+    seekTo,
+    seekToChord,
+    position,
+  };
 }

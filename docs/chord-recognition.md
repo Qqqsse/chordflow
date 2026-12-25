@@ -48,7 +48,7 @@ chromagram 與平滑。`services/ai-worker` 的選用相依 `[audio]` 只有 num
 | 斜線和弦（參考譜 16 個）             | 不支援        | 命中 10、多寫 6 |
 | 調性／拍號／拍速（參考 Bb、4/4、94） | 不支援        | Bb、4/4、92     |
 
-## `baseline` 處理器（契約 1.3.0）
+## `baseline` 處理器（契約 1.4.0）
 
 `WORKER_PROCESSOR_MODE=baseline` 的 worker 只領取 `options.processor = baseline` 的任務，輸入必須是
 `source_reference`（`chordflow_worker.baseline_pipeline`）：

@@ -4,7 +4,7 @@ import type { AudioUpload, GenerationJobView } from '@chordflow/chart-schema';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { JOB_ERROR_LABEL } from '@/components/jobs/labels';
-import { getJson } from '@/lib/api/client';
+import { getJson, putJson } from '@/lib/api/client';
 import { draftOutcome, submitAudioDraft } from './audio-draft';
 
 const POLL_MS = 1000;
@@ -25,6 +25,8 @@ export function useAudioDraft() {
       mounted.current = false;
     };
   }, []);
+
+  const hasLeft = useCallback(() => !mounted.current, []);
 
   const run = useCallback(
     async (upload: AudioUpload, { canReview = true }: { canReview?: boolean } = {}) => {
@@ -47,6 +49,15 @@ export function useAudioDraft() {
           return;
         }
         if (outcome?.kind === 'open') {
+          const arrangementId = /^\/charts\/([^/?]+)$/.exec(outcome.href)?.[1];
+          if (arrangementId !== undefined) {
+            setStatus('和弦完成，正在找歌詞…');
+            // Best effort: without lyrics the chart opens with a button to look for them.
+            await putJson(`/api/v1/arrangements/${arrangementId}/lyrics`, { action: 'find' }).catch(
+              () => null,
+            );
+            if (hasLeft()) return;
+          }
           setStatus('完成，正在打開譜…');
           router.push(outcome.href);
           return;
@@ -66,7 +77,7 @@ export function useAudioDraft() {
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       }
     },
-    [router],
+    [router, hasLeft],
   );
 
   return { status, working, run };

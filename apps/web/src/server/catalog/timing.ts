@@ -5,6 +5,7 @@ import {
   parseRecordingSync,
   type ChartDocument,
   type DraftTiming,
+  type RecordingSync,
 } from '@chordflow/chart-schema';
 import { and, eq } from 'drizzle-orm';
 import type { Database } from '../db/client';
@@ -39,6 +40,7 @@ export async function saveRecordingTiming(
       alignedChords: timing.alignedChords,
       alignedLyrics: [],
       unmatchedIntervals: [],
+      ...(timing.vocalActivity === undefined ? {} : { vocalActivity: timing.vocalActivity }),
     },
     { chart },
   );
@@ -63,26 +65,44 @@ export async function saveRecordingTiming(
     .values({ recordingId, chartRevisionId: chart.chartRevisionId, document });
 }
 
+interface Timed {
+  id: string;
+  startMs: number;
+  endMs: number;
+}
+
 export interface ChartPlayback {
   /** YouTube video the audio was imported from; played with the official embedded player. */
   videoId: string;
-  chords: { id: string; startMs: number; endMs: number }[];
+  chords: Timed[];
+  /** Lyric lines that have a time; empty for a chart without lyrics. */
+  lyrics: Timed[];
+}
+
+/** The stored timing of a personal import, with what was imported. */
+export interface ChartTiming {
+  sync: RecordingSync;
+  videoId: string;
+  importTitle: string;
+  importArtist: string | null;
 }
 
 /**
- * The video and chord times for a chart made from a personal import, or null.
- * An edited revision uses the timing of the revision it was derived from, for
- * the chords that still exist. Callers check that the reader may see the chart.
+ * The timing of a chart made from a personal import, or null. An edited revision
+ * uses the timing of the revision it was derived from. Callers check that the
+ * reader may see the chart.
  */
-export async function getChartPlayback(
+export async function findChartTiming(
   db: Database,
   chart: ChartDocument,
-): Promise<ChartPlayback | null> {
+): Promise<ChartTiming | null> {
   const rows = await db
     .select({
       revisionId: t.recordingSyncs.chartRevisionId,
       sync: t.recordingSyncs.document,
       videoId: audioUploads.importSourceId,
+      importTitle: audioUploads.title,
+      importArtist: audioUploads.artist,
     })
     .from(t.arrangementRecordings)
     .innerJoin(
@@ -116,17 +136,39 @@ export async function getChartPlayback(
     const current: string = revision;
     const row = rows.find((r) => r.revisionId === current);
     if (row !== undefined && row.videoId !== null) {
-      const ids = new Set(listChordOccurrences(chart).map(({ chord }) => chord.id));
-      const chords = row.sync.alignedChords
-        .filter((c) => ids.has(c.chordOccurrenceId))
-        .map((c) => ({
-          id: c.chordOccurrenceId,
-          startMs: c.startMs + row.sync.offsetMs,
-          endMs: c.endMs + row.sync.offsetMs,
-        }));
-      return chords.length === 0 ? null : { videoId: row.videoId, chords };
+      const { sync, videoId, importTitle, importArtist } = row;
+      return { sync, videoId, importTitle, importArtist };
     }
     revision = parents.get(current) ?? null;
   }
   return null;
+}
+
+/** Times for what is still in the chart: an edit may have removed chords or lines. */
+export function toPlayback(chart: ChartDocument, timing: ChartTiming): ChartPlayback | null {
+  const { sync, videoId } = timing;
+  const at = (id: string, span: { startMs: number; endMs: number }): Timed => ({
+    id,
+    startMs: span.startMs + sync.offsetMs,
+    endMs: span.endMs + sync.offsetMs,
+  });
+  const chordIds = new Set(listChordOccurrences(chart).map(({ chord }) => chord.id));
+  const lineIds = new Set(
+    chart.sections.flatMap((s) => s.lines.filter((l) => l.text !== '').map((l) => l.id)),
+  );
+  const chords = sync.alignedChords
+    .filter((c) => chordIds.has(c.chordOccurrenceId))
+    .map((c) => at(c.chordOccurrenceId, c));
+  const lyrics = sync.alignedLyrics
+    .filter((l) => lineIds.has(l.lineId))
+    .map((l) => at(l.lineId, l));
+  return chords.length === 0 ? null : { videoId, chords, lyrics };
+}
+
+export async function getChartPlayback(
+  db: Database,
+  chart: ChartDocument,
+): Promise<ChartPlayback | null> {
+  const timing = await findChartTiming(db, chart);
+  return timing === null ? null : toPlayback(chart, timing);
 }

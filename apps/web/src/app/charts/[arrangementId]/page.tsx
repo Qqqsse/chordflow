@@ -30,7 +30,12 @@ async function load(arrangementId: string) {
           `${ROLE_LABEL[c.role] ?? c.role}：${(await repo.getArtist(c.artistId))?.name ?? ''}`,
       ),
     );
-    return { arrangement, chart: revision.document, creditLine: credits.join('　') };
+    return {
+      arrangement,
+      chart: revision.document,
+      creditLine: credits.join('　'),
+      isAdmin: principal.kind === 'user' && principal.role === 'admin',
+    };
   } catch (error) {
     if (error instanceof ApiProblem && error.status === 404) notFound();
     throw error;
@@ -44,7 +49,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ChartPage({ params }: Props) {
   // `load` has already checked that this reader may see the chart.
-  const { arrangement, chart, creditLine } = await load((await params).arrangementId);
+  const { arrangement, chart, creditLine, isAdmin } = await load((await params).arrangementId);
   const database = getDatabase();
   const playback = database === null ? null : await getChartPlayback(database.db, chart);
   return (
@@ -65,7 +70,13 @@ export default async function ChartPage({ params }: Props) {
         chart={chart}
         meta={{ arrangementName: arrangement.name, credits: creditLine === '' ? null : creditLine }}
       />
-      <AccountChartViewer chart={chart} arrangementId={arrangement.id} playback={playback} />
+      <AccountChartViewer
+        chart={chart}
+        arrangementId={arrangement.id}
+        playback={playback}
+        // Only personal imports have playback, and only their owner can open them.
+        canEditLyrics={isAdmin && playback !== null}
+      />
     </article>
   );
 }

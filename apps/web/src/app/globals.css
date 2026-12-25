@@ -142,6 +142,11 @@ body {
   color: var(--color-surface);
 }
 
+.sheet-line[data-sung='true'] {
+  border-radius: 0.3em;
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+}
+
 .chords-seekable [data-chord-id] {
   cursor: pointer;
 }

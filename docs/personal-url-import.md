@@ -72,9 +72,11 @@ web（Next.js，公開 repo）── POST /v1/imports（Bearer 金鑰）──�
 
 ## 匯入器介面 v1
 
+1.1.0 新增的 `POST /v1/lyrics`（歌詞）見 `docs/lyrics.md`。
+
 公開 repo 的用戶端與私有 repo 的服務都以這份介面為準，介面變更要提高版本號並同時更新兩邊。
 
-`GET /healthz` → `200 {"status": "ok", "interfaceVersion": "1.0.0"}`
+`GET /healthz` → `200 {"status": "ok", "interfaceVersion": "1.1.0"}`
 
 `POST /v1/imports`
 
