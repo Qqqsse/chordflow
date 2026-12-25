@@ -500,6 +500,7 @@ Provide `SourceProvider` with separate capabilities:
 - YouTube/other public URL **metadata + official embed** is allowed only consistent with provider policies. A YouTube URL must **not** automatically invoke `yt-dlp` or be construed as download authorization. No scraping of protected full lyrics into a shared public catalog without rights.
 - Provider adapter may support approved licensed media connectors in the future, with legal/policy review and optional flags. Do not ship an unauthorized downloading path by default.
 - **ADR-004 (accepted 2026-12-13):** owner-only personal mode. The downloader lives in the private repo `chordflow-personal`; this repo ships only a disabled-by-default, admin-only importer client. See `docs/personal-url-import.md`.
+- **ADR-007 (accepted 2026-12-25):** in the same personal mode, lyrics may be looked up for the owner's own private charts. The lookup lives in the private repo; lyrics stay in the owner's database and never enter git, logs, tests or a shared catalog. See `docs/lyrics.md`.
 
 ### Stages and intermediate artifacts
 
