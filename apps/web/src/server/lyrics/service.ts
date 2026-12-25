@@ -69,6 +69,7 @@ async function saveLyrics(
     chart,
     playback?.chords ?? [],
     shiftLines(lines, 0, durationMs),
+    timing.sync.vocalActivity,
   );
   const { [LYRICS_EXTENSION]: _previous, ...extensions } = chart.extensions ?? {};
   const { schemaVersion: _v, revision: _r, chartRevisionId, arrangementId, ...content } = chart;

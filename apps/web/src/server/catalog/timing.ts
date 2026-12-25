@@ -6,6 +6,7 @@ import {
   type ChartDocument,
   type DraftTiming,
   type RecordingSync,
+  type VocalActivity,
 } from '@chordflow/chart-schema';
 import { and, eq } from 'drizzle-orm';
 import type { Database } from '../db/client';
@@ -77,6 +78,7 @@ export interface ChartPlayback {
   chords: Timed[];
   /** Lyric lines that have a time; empty for a chart without lyrics. */
   lyrics: Timed[];
+  vocalActivity?: VocalActivity;
 }
 
 /** The stored timing of a personal import, with what was imported. */
@@ -162,7 +164,9 @@ export function toPlayback(chart: ChartDocument, timing: ChartTiming): ChartPlay
   const lyrics = sync.alignedLyrics
     .filter((l) => lineIds.has(l.lineId))
     .map((l) => at(l.lineId, l));
-  return chords.length === 0 ? null : { videoId, chords, lyrics };
+  if (chords.length === 0) return null;
+  const { vocalActivity } = sync;
+  return { videoId, chords, lyrics, ...(vocalActivity === undefined ? {} : { vocalActivity }) };
 }
 
 export async function getChartPlayback(

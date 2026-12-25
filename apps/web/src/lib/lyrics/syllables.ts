@@ -54,14 +54,17 @@ export function paceMs(lines: readonly TimedLyricLine[]): number {
 /** A stated end is believed unless it is this many times later than the usual pace. */
 const LONGEST_HOLD = 2.5;
 
+/** The last syllable of a line is held: it takes this much longer, as a share of the line. */
+export const HELD_SHARE = 0.25;
+
 /** When each line is probably over: its own end, or its length at the usual pace. */
-export function lineEnds(lines: readonly TimedLyricLine[]): number[] {
+export function lineEnds(lines: readonly TimedLyricLine[], heldShare = 0): number[] {
   const pace = paceMs(lines);
   return lines.map((line, i) => {
     const usual = syllableCount(line.text) * pace;
     const end =
       line.endMs === undefined
-        ? line.startMs + Math.round(usual * 0.9)
+        ? line.startMs + Math.round(usual * (1 + heldShare) * 0.9)
         : Math.min(line.endMs, line.startMs + Math.round(usual * LONGEST_HOLD));
     return Math.max(line.startMs, Math.min(end, lines[i + 1]?.startMs ?? Infinity));
   });

@@ -10,6 +10,6 @@ export function previewShift(
   shiftMs: number,
 ): { chart: ChartDocument; playback: ViewerPlayback } {
   const lines = shiftLines(chartLyricLines(chart, playback.lyrics), shiftMs);
-  const { sections, lyrics } = applyLyrics(chart, playback.chords, lines);
+  const { sections, lyrics } = applyLyrics(chart, playback.chords, lines, playback.vocalActivity);
   return { chart: { ...chart, sections }, playback: { ...playback, lyrics } };
 }

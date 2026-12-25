@@ -127,7 +127,7 @@ describe('applyLyrics', () => {
       sections[section]?.lines[line]?.chords.map((c) => [c.id, c.anchor?.graphemeOffset]);
     expect(anchors(1, 0)).toEqual([
       ['ch_4', 0],
-      ['ch_5', 2],
+      ['ch_5', 3],
     ]);
     expect(anchors(1, 1)).toEqual([
       ['ch_6', 0],
@@ -163,10 +163,22 @@ describe('applyLyrics', () => {
   });
 
   it('never splits a word', () => {
-    expect(offsetAt('hello morning', 0, 4000, 1000)).toBe(0);
-    expect(offsetAt('hello morning', 0, 4000, 1900)).toBe(6);
+    expect(offsetAt('hello morning', 0, 4000, 700)).toBe(0);
+    expect(offsetAt('hello morning', 0, 4000, 1600)).toBe(6);
     expect(offsetAt('hello morning', 0, 4000, 3900)).toBe(13);
     expect(offsetAt('…', 0, 4000, 1000)).toBe(0);
+  });
+
+  it('leaves time for the held end of a line and follows the singing', () => {
+    const text = '一二三四五六七八';
+    // Ten equal parts: eight syllables and the end that is held.
+    expect([0, 1100, 2000, 3500].map((ms) => offsetAt(text, 0, 4000, ms))).toEqual([0, 3, 5, 8]);
+    // Silence until half way: hardly anything is sung before it.
+    const levels = Array.from({ length: 40 }, (_, i) => (i < 20 ? 0 : 90));
+    const activity = { stepMs: 100, levels };
+    expect([1000, 2000, 3000].map((ms) => offsetAt(text, 0, 4000, ms, activity))).toEqual([
+      0, 1, 5,
+    ]);
   });
 
   it('names the language only when the script tells', () => {

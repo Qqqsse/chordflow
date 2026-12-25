@@ -1,6 +1,6 @@
 'use client';
 
-import type { ChartDocument } from '@chordflow/chart-schema';
+import type { ChartDocument, VocalActivity } from '@chordflow/chart-schema';
 import { transposeChartDisplay } from '@chordflow/music-theory';
 import { useEffect, useMemo, useReducer, useRef, useState, type MouseEvent } from 'react';
 import type { TimedChord } from '@/components/playback/timeline';
@@ -36,6 +36,8 @@ export interface ViewerPlayback {
   videoId: string;
   chords: readonly TimedChord[];
   lyrics: readonly TimedChord[];
+  /** How much each moment sounds like singing; helps place chords when lyrics move. */
+  vocalActivity?: VocalActivity;
 }
 
 export function ChartViewer({
