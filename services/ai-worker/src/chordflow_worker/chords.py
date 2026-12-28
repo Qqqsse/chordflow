@@ -7,10 +7,14 @@ without learned weights. Following the published chord-recognition literature:
 2. note activations by non-negative least squares against harmonic note
    profiles, which keeps overtones from posing as chord tones;
 3. onset strength, tempo by autocorrelation, beats by dynamic programming;
-4. treble and bass chroma averaged per beat;
-5. one Viterbi pass per key, metre and bar phase: chords prefer to change on
-   the first beat of a bar and to belong to the key (borrowed chords allowed);
-6. the bass note turns a triad into a slash chord when it is clearly not the root.
+4. notes averaged per beat, and with the same beat of passages that repeat;
+5. one Viterbi pass per key and metre over chord, bass note and place in the bar
+   together: chords prefer to change on the first beat of a bar and to belong to
+   the key (borrowed chords allowed), and a bar may be cut short or prolonged.
+
+Known chords: major, minor, 7, maj7, m7, m7b5, sus4, and major or minor over
+their third, fifth or minor seventh. Richer chords cost a little, so that a
+melody note does not turn every triad into one.
 
 It reports chords, beats, key, metre and tempo as estimates; no confidence.
 """
@@ -37,22 +41,39 @@ WHITEN_FLOOR = 0.03
 
 @dataclass(frozen=True)
 class RecognizerConfig:
-    #: Weight of the bass chroma relative to the treble chroma.
-    bass_weight: float = 0.6
+    """Weights in units of cosine similarity per beat."""
+
+    #: Weight of the bass note relative to the chord above it.
+    bass_weight: float = 1.3
     #: Bonus for a chord of the key; borrowed chords get part of it.
     key_weight: float = 0.2
-    borrowed: float = 0.4
+    borrowed: float = 0.5
+    #: A key chord whose seventh lies outside the key.
+    foreign_seventh: float = 0.3
+    #: What the evidence for a richer chord or another bass note must exceed.
+    seventh_cost: float = 0.05
+    dominant_cost: float = 0.1
+    half_diminished_cost: float = 0.1
+    suspended_cost: float = 0.2
+    third_bass_cost: float = 0.1
+    other_bass_cost: float = 0.15
+    #: How much a seventh weighs in a chord whose other notes weigh 1.
+    seventh_share: float = 0.8
     #: Cost of changing chord on the downbeat, on the middle beat of 4/4, and elsewhere.
     change_downbeat: float = 0.2
     change_middle: float = 0.5
-    change_elsewhere: float = 1.0
+    change_elsewhere: float = 1.2
+    #: Cost of a bar that is shorter or longer than the others.
+    irregular_bar: float = 3.0
     #: 4/4 is assumed unless 3/4 explains the chord changes better by this share.
     triple_margin: float = 0.02
+    #: Repeats: beats compared on each side, least similarity, most repeats used, their weight.
+    repeat_reach: int = 16
+    repeat_similarity: float = 0.7
+    repeat_count: int = 4
+    repeat_weight: float = 0.5
     #: Beats quieter than this (dBFS RMS) have no chord.
     silence_db: float = -50.0
-    #: Bass chroma needed to write a slash chord, and the most the root may still have.
-    slash_bass: float = 0.7
-    slash_root: float = 0.45
     #: Share of the note energy up to E3 that shows there is a bass line at all.
     slash_low_share: float = 0.15
 
@@ -180,6 +201,10 @@ def _features(samples: Samples, rate: int) -> tuple[Array, Array, Array]:
     return notes, loudness, onset
 
 
+#: How strictly beats keep the tempo of the song; loose beats slip onto strong off-beats.
+TIGHTNESS = 400.0
+
+
 def track_beats(onset: Array, frame: float) -> tuple[NDArray[np.int64], float | None]:
     """Beat frames and tempo; an even two-per-second grid when there is no pulse."""
     count = len(onset)
@@ -203,7 +228,7 @@ def track_beats(onset: Array, frame: float) -> tuple[NDArray[np.int64], float | 
         strength, np.exp(-0.5 * (np.arange(-reach, reach + 1) * 32 / period) ** 2), "same"
     )[:count]
     steps = np.arange(-int(round(2 * period)), -int(round(period / 2)) + 1)
-    penalty = -100 * np.log(-steps / period) ** 2
+    penalty = -TIGHTNESS * np.log(-steps / period) ** 2
     total, back = local.copy(), np.full(count, -1)
     for t in range(-int(steps[-1]), count):
         valid = steps >= -t
@@ -223,75 +248,202 @@ def track_beats(onset: Array, frame: float) -> tuple[NDArray[np.int64], float | 
     return found, float(60 / (np.median(np.diff(found)) * frame))
 
 
-def _chord_templates() -> tuple[Array, Array]:
-    """Treble (mean-free) and bass templates: 12 major triads, then 12 minor."""
-    treble, bass = np.zeros((24, 12)), np.zeros((24, 12))
-    for index in range(24):
-        root, third = index % 12, 4 if index < 12 else 3
-        treble[index, [(root + i) % 12 for i in (0, third, 7)]] = 1
-        for interval, weight in ((0, 1.0), (7, 0.5), (third, 0.45), (10, 0.35)):
-            bass[index, (root + interval) % 12] = weight
+@dataclass(frozen=True)
+class Quality:
+    suffix: str
+    intervals: tuple[int, ...]
+    #: Bass notes it is written with, in semitones above the root.
+    basses: tuple[int, ...] = (0,)
+
+    @property
+    def minor(self) -> bool:
+        return 3 in self.intervals
+
+    @property
+    def seventh(self) -> int | None:
+        return self.intervals[3] if len(self.intervals) > 3 else None
+
+
+_QUALITIES = (
+    Quality("", (0, 4, 7), (0, 4, 7, 10)),
+    Quality("m", (0, 3, 7), (0, 3, 7, 10)),
+    Quality("7", (0, 4, 7, 10)),
+    Quality("maj7", (0, 4, 7, 11)),
+    Quality("m7", (0, 3, 7, 10)),
+    Quality("m7b5", (0, 3, 6, 10)),
+    Quality("sus4", (0, 5, 7)),
+)
+
+
+@dataclass(frozen=True)
+class Chord:
+    root: int
+    quality: Quality
+    bass: int
+
+    @property
+    def inverted(self) -> bool:
+        return self.bass != self.root
+
+
+CHORDS = tuple(
+    Chord(root, quality, (root + bass) % 12)
+    for quality in _QUALITIES
+    for bass in quality.basses
+    for root in range(12)
+)
+
+
+def _chord_cost(chord: Chord, config: RecognizerConfig) -> float:
+    cost = {
+        "7": config.dominant_cost,
+        "maj7": config.seventh_cost,
+        "m7": config.seventh_cost,
+        "m7b5": config.half_diminished_cost,
+        "sus4": config.suspended_cost,
+    }.get(chord.quality.suffix, 0.0)
+    if not chord.inverted:
+        return cost
+    third = (chord.bass - chord.root) % 12 in (3, 4)
+    return cost + (config.third_bass_cost if third else config.other_bass_cost)
+
+
+def _templates(config: RecognizerConfig) -> tuple[Array, Array, Array]:
+    """Treble templates (mean-free), bass templates and cost of every chord."""
+    treble, bass = np.zeros((len(CHORDS), 12)), np.zeros((len(CHORDS), 12))
+    for row, chord in enumerate(CHORDS):
+        for i, interval in enumerate(chord.quality.intervals):
+            treble[row, (chord.root + interval) % 12] = config.seventh_share if i == 3 else 1.0
+        if (chord.bass - chord.root) % 12 == 10:
+            treble[row, chord.bass] = config.seventh_share
+        if not chord.inverted:
+            # A bass line on the root also passes through the third and the fifth.
+            bass[row, (chord.root + chord.quality.intervals[1]) % 12] = 0.3
+            bass[row, (chord.root + 7) % 12] = 0.4
+        bass[row, chord.bass] = 1.0
     treble -= treble.mean(axis=1, keepdims=True)
-    return treble / np.linalg.norm(treble, axis=1, keepdims=True), bass
+    treble /= np.linalg.norm(treble, axis=1, keepdims=True)
+    return treble, bass, np.array([_chord_cost(chord, config) for chord in CHORDS])
 
 
-#: Semitones above the major tonic. I ii iii IV V vi, then common borrowed and secondary chords.
-_DIATONIC = ((0, 0), (2, 1), (4, 1), (5, 0), (7, 0), (9, 1))
-_BORROWED = ((5, 1), (2, 0), (4, 0), (10, 0), (8, 0), (9, 0))
+#: (semitones above the major tonic, minor?): I ii iii IV V vi, then borrowed and secondary chords.
+_DIATONIC = {(0, False), (2, True), (4, True), (5, False), (7, False), (9, True)}
+_BORROWED = {(5, True), (2, False), (4, False), (10, False), (8, False), (9, False)}
+_MAJOR_SCALE = frozenset((0, 2, 4, 5, 7, 9, 11))
+#: vii7b5 of the key, and #ivm7b5, the common way into the dominant.
+_HALF_DIMINISHED = {11: 0.8, 6: 0.5}
 
 
 def _key_bonus(tonic: int, config: RecognizerConfig) -> Array:
-    bonus = np.zeros(24)
-    for chords, weight in ((_DIATONIC, 1.0), (_BORROWED, config.borrowed)):
-        for step, minor in chords:
-            bonus[12 * minor + (tonic + step) % 12] = weight
-    return config.key_weight * bonus
+    def fit(chord: Chord) -> float:
+        step, quality = (chord.root - tonic) % 12, chord.quality
+        if quality.suffix == "m7b5":
+            return _HALF_DIMINISHED.get(step, 0.0)
+        if quality.suffix == "sus4":
+            return float({(step + i) % 12 for i in quality.intervals} <= _MAJOR_SCALE)
+        if (step, quality.minor) in _DIATONIC:
+            own = quality.seventh is None or (step + quality.seventh) % 12 in _MAJOR_SCALE
+            return 1.0 if own else config.foreign_seventh
+        return config.borrowed if (step, quality.minor) in _BORROWED else 0.0
+
+    return config.key_weight * np.array([fit(chord) for chord in CHORDS])
 
 
-def _decode(emissions: Array, costs: Array) -> tuple[NDArray[np.int64], float]:
-    count, states = emissions.shape
-    score = emissions[0].copy()
-    back = np.zeros((count, states), dtype=np.int64)
+def _decode(
+    emissions: Array, bonus: Array, metre: int, config: RecognizerConfig
+) -> tuple[float, NDArray[np.int64], NDArray[np.int64], int]:
+    """Best score, chord and place in the bar of every beat, and the key that explains them.
+
+    `bonus` is keys × chords; the state is chord × place in the bar.
+    """
+    count, chords = emissions.shape
+    keys = len(bonus)
+    change = np.full(metre, config.change_elsewhere)
+    change[0] = config.change_downbeat
+    if metre == 4:
+        change[2] = config.change_middle
+    # From place (row) to place (column): the next one is free.
+    step = np.full((metre, metre), -config.irregular_bar)
+    step[np.arange(metre), (np.arange(metre) + 1) % metre] = 0.0
+
+    score = np.repeat((emissions[0] + bonus)[:, None, :], metre, axis=1)
+    stayed_from = np.zeros((count, keys, metre, chords), dtype=np.int8)
+    changed = np.zeros((count, keys, metre, chords), dtype=bool)
+    moved_from = np.zeros((count, keys, metre), dtype=np.int8)
+    moved_chord = np.zeros((count, keys, metre), dtype=np.int16)
     for t in range(1, count):
-        best = int(np.argmax(score))
-        moved = score[best] - costs[t]
-        back[t] = np.where(score >= moved, np.arange(states), best)
-        score = np.maximum(score, moved) + emissions[t]
+        options = score[:, :, None, :] + step[None, :, :, None]
+        source = options.argmax(axis=1)
+        stay = options.max(axis=1)
+        moves = score.max(axis=2)[:, :, None] + step
+        origin = moves.argmax(axis=1)
+        move = (moves.max(axis=1) - change)[:, :, None]
+        stayed_from[t], moved_from[t] = source, origin
+        moved_chord[t] = np.take_along_axis(score.argmax(axis=2), origin, axis=1)
+        changed[t] = move > stay
+        score = np.maximum(stay, move) + emissions[t] + bonus[:, None, :]
+
+    best = float(score.max())
+    key, place, chord = (int(i) for i in np.unravel_index(int(score.argmax()), score.shape))
     path = np.zeros(count, dtype=np.int64)
-    path[-1] = int(np.argmax(score))
-    for t in range(count - 1, 0, -1):
-        path[t - 1] = back[t, path[t]]
-    return path, float(score.max())
+    places = np.zeros(count, dtype=np.int64)
+    for t in range(count - 1, -1, -1):
+        path[t], places[t] = chord, place
+        if changed[t, key, place, chord]:
+            chord, place = int(moved_chord[t, key, place]), int(moved_from[t, key, place])
+        else:
+            place = int(stayed_from[t, key, place, chord])
+    return best, path, places, key
 
 
 def _best_path(
     emissions: Array, config: RecognizerConfig
-) -> tuple[NDArray[np.int64], int, int, int]:
-    """Chord per beat, major tonic, beats per bar and index of the first downbeat."""
-    results: dict[int, tuple[float, NDArray[np.int64], int, int]] = {}
-    beats = np.arange(len(emissions))
-    for metre in (4, 3):
-        for phase in range(metre):
-            position = (beats - phase) % metre
-            costs = np.full(len(beats), config.change_elsewhere)
-            costs[position == 0] = config.change_downbeat
-            if metre == 4:
-                costs[position == 2] = config.change_middle
-            for tonic in range(12):
-                path, score = _decode(emissions + _key_bonus(tonic, config), costs)
-                if metre not in results or score > results[metre][0]:
-                    results[metre] = (score, path, tonic, phase)
-    metre = 3 if results[3][0] > results[4][0] * (1 + config.triple_margin) else 4
-    _, path, tonic, phase = results[metre]
-    return path, tonic, metre, phase
+) -> tuple[NDArray[np.int64], NDArray[np.int64], int, int]:
+    """Chord and place in the bar per beat, major tonic and beats per bar."""
+    bonus = np.array([_key_bonus(tonic, config) for tonic in range(12)])
+    four, three = (_decode(emissions, bonus, metre, config) for metre in (4, 3))
+    triple = three[0] > four[0] * (1 + config.triple_margin)
+    _, path, places, tonic = three if triple else four
+    return path, places, tonic, 3 if triple else 4
+
+
+def _share_repeats(notes: Array, chroma: Array, config: RecognizerConfig) -> Array:
+    """Average every beat with the same beat of passages that repeat around it.
+
+    The accompaniment of a verse returns while melody and noise differ.
+    `chroma` (beats × features, unit rows) is only used to find the repeats.
+    """
+    count, reach = len(notes), config.repeat_reach
+    window = np.ones(2 * reach + 1)
+    alike = chroma @ chroma.T
+    around = np.full((count, count), -1.0)
+    for lag in range(2 * reach, count - 2 * reach):
+        along = np.diagonal(alike, lag)
+        mean = np.convolve(along, window, "same") / np.convolve(np.ones(len(along)), window, "same")
+        here = np.arange(len(along))
+        around[here, here + lag] = around[here + lag, here] = mean
+    shared = notes.copy()
+    for beat in range(count):
+        repeats: list[int] = []
+        for other in np.argsort(-around[beat])[: config.repeat_count]:
+            if around[beat, other] > config.repeat_similarity and all(
+                abs(int(other) - r) > 4 for r in repeats
+            ):
+                repeats.append(int(other))
+        if repeats:
+            total = notes[beat] + config.repeat_weight * notes[repeats].sum(axis=0)
+            shared[beat] = total / (1 + config.repeat_weight * len(repeats))
+    return shared
 
 
 def _name_key(tonic: int, path: NDArray[np.int64], silent: NDArray[np.bool_]) -> Key:
     """The major key or its relative minor, whichever tonic and dominant sound longer."""
-    share = np.bincount(path[~silent], minlength=24)
-    relative = (tonic + 9) % 12
-    major = share[tonic] + 0.5 * share[(tonic + 7) % 12]
-    minor = share[12 + relative] + 0.5 * (share[(tonic + 4) % 12] + share[12 + (tonic + 4) % 12])
+    share = np.zeros((2, 12))
+    for index in path[~silent]:
+        share[int(CHORDS[index].quality.minor), CHORDS[index].root] += 1
+    relative, dominant = (tonic + 9) % 12, (tonic + 4) % 12
+    major = share[0, tonic] + 0.5 * share[0, (tonic + 7) % 12]
+    minor = share[1, relative] + 0.5 * (share[0, dominant] + share[1, dominant])
     names = ("C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
     minors = ("C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B")
     return Key(minors[relative], True) if minor > major else Key(names[tonic], False)
@@ -313,13 +465,10 @@ def _natural(note: str) -> int:
     return (base + note.count("#") - note[1:].count("b")) % 12
 
 
-def _slash(root: int, minor: bool, bass: Array, config: RecognizerConfig) -> int | None:
-    """Bass pitch class when it is clearly a third, fifth or seventh instead of the root."""
-    note = int(np.argmax(bass))
-    allowed = (3 if minor else 4, 7, 10)
-    if (note - root) % 12 not in allowed or bass[note] < config.slash_bass:
-        return None
-    return note if bass[root] <= config.slash_root else None
+def symbol(chord: Chord, key: Key, bass_line: bool = True) -> str:
+    """The chord as written in the key; a bass note only where there is a bass line."""
+    name = spell(chord.root, key) + chord.quality.suffix
+    return f"{name}/{spell(chord.bass, key)}" if chord.inverted and bass_line else name
 
 
 def analyze(
@@ -335,9 +484,6 @@ def analyze(
 
     midi = np.arange(LOW_NOTE, HIGH_NOTE)
     fold = np.eye(12)[midi % 12]
-    treble = (notes * np.exp(-0.5 * ((midi - 64) / 9.0) ** 2)) @ fold
-    low_share = notes[:, midi <= 52].sum(axis=1) / (notes.sum(axis=1) + 1e-9)
-    bass = (notes * np.exp(-0.5 * ((midi - 40) / 6.0) ** 2)) @ fold
 
     def per_beat(values: Array) -> Array:
         return np.array([values[a:b].mean(axis=0) for a, b in zip(edges, edges[1:])])
@@ -345,15 +491,29 @@ def analyze(
     def unit(values: Array) -> Array:
         return values / (np.linalg.norm(values, axis=1, keepdims=True) + 1e-9)
 
+    def chroma(values: Array, centre: float, width: float) -> Array:
+        return (values * np.exp(-0.5 * ((midi - centre) / width) ** 2)) @ fold
+
+    def centred(values: Array) -> Array:
+        return unit(values - values.mean(axis=1, keepdims=True))
+
     silent = np.asarray(per_beat(loudness) < config.silence_db)
     if silent.all():
         return Analysis([ChordSegment(0.0, duration, NO_CHORD)], [], None, 4, None)
-    treble, bass, low_share = per_beat(treble), unit(per_beat(bass)), per_beat(low_share)
-    treble_templates, bass_templates = _chord_templates()
-    match = unit(treble - treble.mean(axis=1, keepdims=True)) @ treble_templates.T
-    emissions = match + config.bass_weight * (bass @ bass_templates.T)
+    played = per_beat(notes)
+    low_share = played[:, midi <= 52].sum(axis=1) / (played.sum(axis=1) + 1e-9)
+    # Treble and bass count equally when looking for repeats.
+    looks = np.hstack([centred(unit(chroma(played, 60, 12))), unit(chroma(played, 40, 6))])
+    played = _share_repeats(played, looks / np.sqrt(2), config)
+    treble_templates, bass_templates, costs = _templates(config)
+    # Compressed: one loud melody note must not outweigh the chord.
+    treble = centred(chroma(played, 60, 12) ** 0.75)
+    emissions = treble @ treble_templates.T - costs
+    # The bass guitar decides; without one, the lowest notes of the guitar take over.
+    low = chroma(played, 38, 5) + 0.05 * chroma(played, 50, 6)
+    emissions += config.bass_weight * (unit(low) @ bass_templates.T)
     emissions[silent] = 0.0
-    path, tonic, metre, phase = _best_path(emissions, config)
+    path, places, tonic, metre = _best_path(emissions, config)
     key = _name_key(tonic, path, silent)
 
     # The first beat also covers what comes before it.
@@ -361,20 +521,14 @@ def analyze(
     times[0] = 0.0
     times = np.minimum(times, duration)
 
-    labels = [NO_CHORD] * len(path)
-    downbeats = (np.arange(len(path)) - phase) % metre == 0
+    labels: list[str] = []
     start = 0
     for t in range(1, len(path) + 1):
-        # The bass is read per bar: the same chord often moves its bass at the bar line.
-        if t < len(path) and path[t] == path[start] and silent[t] == silent[start] and not downbeats[t]:
+        if t < len(path) and path[t] == path[start] and silent[t] == silent[start]:
             continue
-        if not silent[start]:
-            root, minor = int(path[start]) % 12, bool(path[start] >= 12)
-            low = None
-            if low_share[start:t].mean() >= config.slash_low_share:
-                low = _slash(root, minor, bass[start:t].mean(axis=0), config)
-            label = spell(root, key) + ("m" if minor else "")
-            labels[start:t] = [label if low is None else f"{label}/{spell(low, key)}"] * (t - start)
+        bass_line = bool(low_share[start:t].mean() >= config.slash_low_share)
+        name = NO_CHORD if silent[start] else symbol(CHORDS[path[start]], key, bass_line)
+        labels += [name] * (t - start)
         start = t
 
     segments: list[ChordSegment] = []
@@ -383,21 +537,20 @@ def analyze(
             segments[-1] = ChordSegment(segments[-1].start, float(times[i + 1]), label)
         else:
             segments.append(ChordSegment(float(times[i]), float(times[i + 1]), label))
-    return Analysis(segments, _bars(labels, times, metre, phase), key.name, metre, bpm)
+    return Analysis(segments, _bars(labels, times, places), key.name, metre, bpm)
 
 
-def _bars(labels: Sequence[str], times: Array, metre: int, phase: int) -> list[Bar]:
+def _bars(labels: Sequence[str], times: Array, places: NDArray[np.int64]) -> list[Bar]:
+    edges = [0, *(i for i in range(1, len(labels)) if places[i] == 0), len(labels)]
     bars: list[Bar] = []
-    for first in range(phase - metre if phase else 0, len(labels), metre):
-        span = range(max(first, 0), min(first + metre, len(labels)))
+    for first, last in zip(edges, edges[1:]):
         chords: list[str] = []
         starts: list[float] = []
-        for i in span:
+        for i in range(first, last):
             if labels[i] != NO_CHORD and (not chords or chords[-1] != labels[i]):
                 chords.append(labels[i])
                 starts.append(float(times[i]))
-        end = float(times[span[-1] + 1])
-        bars.append(Bar(float(times[span[0]]), end, tuple(chords), tuple(starts)))
+        bars.append(Bar(float(times[first]), float(times[last]), tuple(chords), tuple(starts)))
     return bars
 
 

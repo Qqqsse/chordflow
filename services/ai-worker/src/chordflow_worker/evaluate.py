@@ -23,19 +23,30 @@ from .baseline import NO_CHORD, PITCH_CLASSES, ChordSegment, Samples, recognize
 RATE = 22050
 
 
-def _triad(label: str) -> list[int]:
-    minor = label.endswith("m")
-    root = PITCH_CLASSES.index(label[:-1] if minor else label)
-    return [root, root + (3 if minor else 4), root + 7]
+_INTERVALS = {
+    "": (0, 4, 7),
+    "m": (0, 3, 7),
+    "7": (0, 4, 7, 10),
+    "maj7": (0, 4, 7, 11),
+    "m7": (0, 3, 7, 10),
+    "m7b5": (0, 3, 6, 10),
+    "sus4": (0, 5, 7),
+}
+
+
+def _chord_notes(label: str) -> list[int]:
+    size = 2 if label[1:2] in ("#", "b") else 1
+    root = PITCH_CLASSES.index(label[:size])
+    return [root + interval for interval in _INTERVALS[label[size:]]]
 
 
 def synth_chord(label: str, seconds: float, rate: int = RATE) -> Samples:
-    """A strummed-like triad: chord tones around C4 plus the root an octave below."""
+    """A strummed-like chord: chord tones around C4 plus the root an octave below."""
     count = int(seconds * rate)
     t = np.arange(count) / rate
     if label == NO_CHORD:
         return np.zeros(count, dtype=np.float32)
-    notes = [60 + i for i in _triad(label)] + [48 + _triad(label)[0]]
+    notes = [60 + i for i in _chord_notes(label)] + [48 + _chord_notes(label)[0]]
     signal = np.zeros(count)
     for note in notes:
         freq = 440.0 * 2 ** ((note - 69) / 12)

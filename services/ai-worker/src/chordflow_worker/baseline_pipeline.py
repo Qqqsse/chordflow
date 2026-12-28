@@ -266,7 +266,7 @@ def run_baseline_pipeline(
             QualitySpan(
                 target=DraftTarget(sectionId=section.id, lineId=None, chordId=None),
                 reason="unaligned",
-                message="從音訊推估的和弦、小節與調性，沒有歌詞；只辨識大、小三和弦與低音",
+                message="從音訊推估的和弦、小節與調性，沒有歌詞；只辨識大、小三和弦、常見的七和弦、sus4 與低音",
                 source="processor",
             )
             for section in sections
