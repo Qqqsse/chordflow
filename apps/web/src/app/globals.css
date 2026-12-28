@@ -68,6 +68,12 @@ body {
   vertical-align: baseline;
 }
 
+/* Bar lines above lyrics, where the recogniser knows the bars. */
+.sheet-line .bar-start > .chord-label {
+  padding-left: 0.3em;
+  border-left: 2px solid var(--color-ink-muted);
+}
+
 /* A chord inside a word: the word's pieces never wrap apart. */
 .sheet-line .glue,
 .sheet-line .glue .lyric {

@@ -111,6 +111,8 @@ test('lyrics can be moved, replaced, marked by ear and removed', async ({ page }
   const sheet = page.getByTestId('chord-sheet');
   await expect(panel).toContainText('LRCLIB（合成測試歌曲 － 測試歌手）');
   const chords = await sheet.locator('.chord-label').allTextContents();
+  // Bar lines stay visible above lyrics.
+  await expect(sheet.locator('.bar-start').first()).toBeVisible();
 
   // The line that is sung is marked, and moving the lyrics moves the mark before saving.
   await page.getByRole('button', { name: /播放影片/ }).click();

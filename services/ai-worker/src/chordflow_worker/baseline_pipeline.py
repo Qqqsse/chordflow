@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 from .artifacts import LocalArtifactStore, cache_key, fingerprint
 from .baseline import load_wav
@@ -76,9 +76,29 @@ class Layout:
     timing: list[AlignedChord]
 
 
+def _without_pickups(bars: Sequence[Bar]) -> list[Bar]:
+    """Bars with chords. A chord that enters just before a bar, out of silence,
+    and goes on through it belongs to that bar instead of making one of its own."""
+    kept: list[Bar] = []
+    for bar in reversed(bars):
+        following = kept[-1] if kept else None
+        if (
+            following is not None
+            and len(bar.chords) == 1
+            and bar.chords[0] == following.chords[0]
+            and bar.starts[0] > bar.start
+            and bar.end == following.start
+            and bar.end - bar.starts[0] < (following.end - following.start) / 2
+        ):
+            kept[-1] = replace(following, starts=(bar.starts[0], *following.starts[1:]))
+        elif bar.chords:
+            kept.append(bar)
+    return kept[::-1]
+
+
 def layout(bars: Sequence[Bar]) -> Layout:
     """Four bars per line, every bar naming its chord."""
-    sounding = [bar for bar in bars if bar.chords]
+    sounding = _without_pickups(bars)
     lines = [sounding[i : i + BARS_PER_LINE] for i in range(0, len(sounding), BARS_PER_LINE)]
     per_section = max(LINES_PER_SECTION, math.ceil(len(lines) / MAX_DRAFT_SECTIONS))
     sections: list[ChartSection] = []

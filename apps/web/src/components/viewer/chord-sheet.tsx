@@ -23,26 +23,51 @@ function ChordOnly({ id, display }: { id: string; display: ChartDisplay }) {
   );
 }
 
-function AnchoredChord({ id, text, display }: { id: string; text: string; display: ChartDisplay }) {
+function AnchoredChord({
+  id,
+  text,
+  display,
+  startsBar,
+}: {
+  id: string;
+  text: string;
+  display: ChartDisplay;
+  startsBar: boolean;
+}) {
   return (
-    <span className="anchor" {...useChordAttributes(id)}>
+    <span className={startsBar ? 'anchor bar-start' : 'anchor'} {...useChordAttributes(id)}>
       <ChordLabel chord={display.chords[id]} />
       <span className="lyric">{text === '' ? '\u00a0' : text}</span>
     </span>
   );
 }
 
-function Unit({ unit, display }: { unit: LineUnit; display: ChartDisplay }): ReactNode {
+function Unit({
+  unit,
+  display,
+  starts,
+}: {
+  unit: LineUnit;
+  display: ChartDisplay;
+  starts: ReadonlySet<string>;
+}): ReactNode {
   switch (unit.kind) {
     case 'text':
       return <span className="lyric">{unit.text}</span>;
     case 'chord':
-      return <AnchoredChord id={unit.chordId} text={unit.text} display={display} />;
+      return (
+        <AnchoredChord
+          id={unit.chordId}
+          text={unit.text}
+          display={display}
+          startsBar={starts.has(unit.chordId)}
+        />
+      );
     case 'glue':
       return (
         <span className="glue">
           {unit.items.map((item) => (
-            <Unit key={item.key} unit={item} display={display} />
+            <Unit key={item.key} unit={item} display={display} starts={starts} />
           ))}
         </span>
       );
@@ -92,10 +117,10 @@ function Line({
       {...(sung ? { 'data-sung': 'true' } : {})}
     >
       {layout.leadingChordIds.map((id) => (
-        <AnchoredChord key={id} id={id} text="" display={display} />
+        <AnchoredChord key={id} id={id} text="" display={display} startsBar={starts.has(id)} />
       ))}
       {layout.units.map((unit) => (
-        <Unit key={unit.key} unit={unit} display={display} />
+        <Unit key={unit.key} unit={unit} display={display} starts={starts} />
       ))}
     </p>
   );

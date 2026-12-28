@@ -48,6 +48,17 @@ def test_silent_bars_are_left_out() -> None:
     assert (empty.sections, empty.bar_starts, empty.timing) == ([], [], [])
 
 
+def test_a_chord_entering_just_before_a_bar_joins_it() -> None:
+    late = Bar(0, 2, ("E",), (1.5,))
+    result = layout([late, Bar(2, 4, ("E", "A"), (2, 3)), Bar(4, 6, ("A",), (4,))])
+    assert [c.symbol for c in result.sections[0].lines[0].chords] == ["E", "A", "A"]
+    assert result.bar_starts == ["ch_1_1_1", "ch_1_1_3"]
+    assert [(c.startMs, c.endMs) for c in result.timing] == [(1500, 3000), (3000, 4000), (4000, 6000)]
+    # Another chord, or most of a bar, is a bar of its own.
+    for first in (Bar(0, 2, ("B",), (1.5,)), Bar(0, 2, ("E",), (0.5,))):
+        assert len(layout([first, Bar(2, 4, ("E",), (2,))]).bar_starts) == 2
+
+
 def test_very_long_audio_stays_within_the_section_limit() -> None:
     result = layout(bars(9_000))
     assert len(result.sections) <= MAX_DRAFT_SECTIONS
