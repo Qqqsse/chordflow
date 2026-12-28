@@ -11,8 +11,9 @@ import {
 /*
  * Curated standard-tuning shapes (SPEC §7). Every entry names the chord it
  * was written for; tests validate each one against that chord, so a typo can
- * never ship as a "valid" fingering. Movable E- and A-shape templates are
- * instantiated at frets 1–12 and kept only where validation succeeds.
+ * never ship as a "valid" fingering. Movable templates (barre chords, and
+ * slash chords over the third, fifth or minor seventh) are instantiated along
+ * the neck; a shape is only ever offered for a chord it validates against.
  */
 
 function parseFrets(token: string): Frets {
@@ -127,14 +128,48 @@ export const CURATED: readonly CuratedEntry[] = [
   { chord: 'F/C', frets: 'x33211', fingers: '-34211', barre: [1, 4, 5], label: '開放' },
   { chord: 'F/A', frets: 'x03211', fingers: '--3211', barre: [1, 4, 5], label: '開放' },
   { chord: 'Bb/D', frets: 'x5333x', fingers: '-3111-', barre: [3, 2, 4], label: '封閉和弦' },
+  // Slash chords: major with the third or fifth in the bass
+  { chord: 'E/G#', frets: '422100', fingers: '4231--', label: '開放' },
+  { chord: 'Eb/G', frets: '3110xx', fingers: '312---', label: '開放' },
+  { chord: 'G/D', frets: 'xx0003', fingers: '-----3', label: '開放' },
+  { chord: 'A/E', frets: '002220', fingers: '--123-', label: '開放' },
+  // Slash chords: major with the minor seventh in the bass
+  { chord: 'D/C', frets: 'x30232', fingers: '-2-131', barre: [2, 3, 5], label: '開放' },
+  { chord: 'C/Bb', frets: 'x12010', fingers: '-13-2-', label: '開放' },
+  { chord: 'G/F', frets: '1x0003', fingers: '1----3', label: '開放' },
+  { chord: 'A/G', frets: '3x2220', fingers: '2-111-', barre: [2, 2, 4], label: '開放' },
+  { chord: 'E/D', frets: 'xx0100', fingers: '---1--', label: '開放' },
+  { chord: 'B/A', frets: 'x0444x', fingers: '--123-', label: '開放' },
+  { chord: 'F#/E', frets: '044322', fingers: '-34211', barre: [2, 4, 5], label: '開放' },
+  // Slash chords: minor with the third in the bass
+  { chord: 'Am/C', frets: 'x32210', fingers: '-4231-', label: '開放' },
+  { chord: 'Em/G', frets: '322000', fingers: '312---', label: '開放' },
+  { chord: 'Bm/D', frets: 'xx0432', fingers: '---321', label: '開放' },
+  { chord: 'Cm/Eb', frets: 'xx1013', fingers: '--1-24', label: '開放' },
+  { chord: 'F#m/A', frets: 'x04222', fingers: '--3111', barre: [2, 3, 5], label: '開放' },
+  { chord: 'Gm/Bb', frets: 'x10333', fingers: '-1-234', label: '開放' },
+  { chord: 'C#m/E', frets: '046654', fingers: '-13421', barre: [4, 1, 5], label: '開放' },
+  { chord: 'Abm/B', frets: 'x2110x', fingers: '-312--', label: '開放' },
+  // Slash chords: minor with the fifth in the bass
+  { chord: 'Am/E', frets: '002210', fingers: '--231-', label: '開放' },
+  { chord: 'Dm/A', frets: 'x00231', fingers: '---231', label: '開放' },
+  { chord: 'Em/B', frets: 'x22000', fingers: '-12---', label: '開放' },
+  // Slash chords: minor with the minor seventh in the bass
+  { chord: 'Dm/C', frets: 'x30231', fingers: '-3-241', label: '開放' },
+  { chord: 'Em/D', frets: 'xx0000', fingers: '------', label: '開放' },
+  { chord: 'Bm/A', frets: 'x04432', fingers: '--3421', label: '開放' },
+  { chord: 'F#m/E', frets: '044222', fingers: '-23111', barre: [2, 3, 5], label: '開放' },
+  { chord: 'Cm/Bb', frets: 'x1101x', fingers: '-12-3-', label: '開放' },
 ];
 
 interface Template {
   name: string;
-  /** Offsets from the barre fret; -1 = muted. */
+  /** Offsets from the lowest fretted position; -1 = muted. */
   offsets: readonly number[];
   fingers: string;
-  barre: [from: number, to: number];
+  barre: [from: number, to: number] | null;
+  /** Highest position worth offering (default 12), where a lower shape is the usual choice. */
+  maxFret?: number;
 }
 
 const TEMPLATES: readonly Template[] = [
@@ -142,6 +177,7 @@ const TEMPLATES: readonly Template[] = [
   { name: 'E-shape minor', offsets: [0, 2, 2, 0, 0, 0], fingers: '134111', barre: [0, 5] },
   { name: 'E-shape 7', offsets: [0, 2, 0, 1, 0, 0], fingers: '131211', barre: [0, 5] },
   { name: 'E-shape m7', offsets: [0, 2, 0, 0, 0, 0], fingers: '131111', barre: [0, 5] },
+  { name: 'E-shape maj7', offsets: [0, -1, 1, 1, 0, -1], fingers: '1-342-', barre: null },
   { name: 'E-shape sus4', offsets: [0, 2, 2, 2, 0, 0], fingers: '123411', barre: [0, 5] },
   { name: 'E-shape 7sus4', offsets: [0, 2, 0, 2, 0, 0], fingers: '131411', barre: [0, 5] },
   { name: 'A-shape major', offsets: [-1, 0, 2, 2, 2, 0], fingers: '-13331', barre: [1, 5] },
@@ -152,6 +188,122 @@ const TEMPLATES: readonly Template[] = [
   { name: 'A-shape sus2', offsets: [-1, 0, 2, 2, 0, 0], fingers: '-13411', barre: [1, 5] },
   { name: 'A-shape sus4', offsets: [-1, 0, 2, 2, 3, 0], fingers: '-12341', barre: [1, 5] },
   { name: 'A-shape m7b5', offsets: [-1, 0, 1, 0, 1, -1], fingers: '-1213-', barre: [1, 3] },
+  // Slash chords; some need no barre.
+  {
+    name: 'major over its third, A string',
+    offsets: [-1, 2, 0, 0, 0, -1],
+    fingers: '-3111-',
+    barre: [2, 4],
+  },
+  {
+    name: 'major over its third, E string',
+    offsets: [0, -1, 2, 0, 1, 0],
+    fingers: '1-3121',
+    barre: [0, 5],
+  },
+  {
+    name: 'major over its third, low strings',
+    offsets: [3, 1, 1, 0, -1, -1],
+    fingers: '4231--',
+    barre: null,
+  },
+  {
+    name: 'major over its third, inner strings',
+    offsets: [-1, 0, 3, 2, 1, -1],
+    fingers: '-1432-',
+    barre: null,
+  },
+  {
+    name: 'major over its fifth, A shape',
+    offsets: [0, 0, 2, 2, 2, 0],
+    fingers: '113331',
+    barre: [0, 5],
+  },
+  {
+    name: 'major over its fifth, D shape',
+    offsets: [-1, 0, 0, 2, 3, 2],
+    fingers: '-11243',
+    barre: [1, 2],
+  },
+  {
+    name: 'major over its fifth, high strings',
+    offsets: [-1, -1, 0, 0, 0, 3],
+    fingers: '--1114',
+    barre: [2, 4],
+  },
+  {
+    name: 'major over its seventh, A string',
+    offsets: [-1, 1, 2, 0, 1, 0],
+    fingers: '-24131',
+    barre: [3, 5],
+  },
+  {
+    name: 'major over its seventh, E string',
+    offsets: [1, -1, 0, 0, 0, -1],
+    fingers: '2-111-',
+    barre: [2, 4],
+  },
+  {
+    name: 'major over its seventh, high strings',
+    offsets: [-1, -1, 0, 1, 0, 0],
+    fingers: '--1211',
+    barre: [2, 5],
+  },
+  {
+    name: 'minor over its third, A string',
+    offsets: [-1, 2, 1, 1, 0, -1],
+    fingers: '-4231-',
+    barre: null,
+  },
+  {
+    name: 'minor over its third, D string',
+    offsets: [-1, -1, 2, 1, 2, 0],
+    fingers: '--3241',
+    barre: null,
+  },
+  {
+    name: 'minor over its third, E string',
+    offsets: [3, -1, 2, 0, 0, 0],
+    fingers: '4-3111',
+    barre: [3, 5],
+  },
+  {
+    name: 'minor over its fifth, A shape',
+    offsets: [0, 0, 2, 2, 1, 0],
+    fingers: '113421',
+    barre: [0, 5],
+  },
+  {
+    name: 'minor over its fifth, D shape',
+    offsets: [-1, 2, 2, 0, 0, 0],
+    fingers: '-34111',
+    barre: [3, 5],
+    maxFret: 5,
+  },
+  {
+    name: 'minor over its fifth, inner strings',
+    offsets: [-1, 0, 0, 2, 3, 1],
+    fingers: '-11342',
+    barre: [1, 2],
+  },
+  {
+    name: 'minor over its seventh, A string',
+    offsets: [-1, 1, 1, 0, 1, -1],
+    fingers: '-2314-',
+    barre: null,
+  },
+  {
+    name: 'minor over its seventh, E string',
+    offsets: [2, -1, 1, 1, 0, -1],
+    fingers: '4-231-',
+    barre: null,
+  },
+  {
+    name: 'minor over its seventh, high strings',
+    offsets: [-1, -1, 0, 0, 0, 0],
+    fingers: '--1111',
+    barre: [2, 5],
+  },
 ];
 
 function curatedVoicing(entry: CuratedEntry): Voicing {
@@ -174,17 +326,17 @@ function curatedVoicing(entry: CuratedEntry): Voicing {
 function templateVoicings(): Voicing[] {
   const out: Voicing[] = [];
   for (const t of TEMPLATES) {
-    for (let fret = 1; fret <= 12; fret += 1) {
+    for (let fret = 1; fret <= (t.maxFret ?? 12); fret += 1) {
       const frets = t.offsets.map((o) => (o < 0 ? -1 : o + fret)) as unknown as Frets;
       out.push({
         id: voicingId(frets),
         frets,
         fingers: parseFingers(t.fingers),
-        barres: [{ fret, fromString: t.barre[0], toString: t.barre[1], finger: 1 }],
+        barres: t.barre ? [{ fret, fromString: t.barre[0], toString: t.barre[1], finger: 1 }] : [],
         tags: [t.name],
         source: 'curated_movable',
         difficulty: null,
-        label: '封閉和弦',
+        label: t.barre ? '封閉和弦' : '可移動指法',
       });
     }
   }

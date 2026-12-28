@@ -1,7 +1,8 @@
-import type { ChordAst } from '@chordflow/music-theory';
+import { mod12, pitchClass, type ChordAst } from '@chordflow/music-theory';
 import { voicingLibrary } from './library';
 import { STANDARD_TUNING, type Tuning } from './tuning';
 import {
+  soundingNotes,
   validateVoicing,
   type Voicing,
   type VoicingCheck,
@@ -100,7 +101,13 @@ export function findVoicings(
   chord: ChordAst,
   tuning: Tuning = STANDARD_TUNING,
 ): { voicing: Voicing; check: VoicingCheck }[] {
+  // Most shapes have another bass note: skip them before the full validation.
+  const bass = pitchClass(chord.bass ?? chord.root);
   return voicingLibrary()
+    .filter(({ frets }) => {
+      const notes = soundingNotes(frets, tuning).filter((n) => n !== null);
+      return mod12(Math.min(...notes)) === bass;
+    })
     .map((voicing) => ({ voicing, check: validateVoicing(voicing, chord, tuning) }))
     .filter((entry) => entry.check.valid);
 }
