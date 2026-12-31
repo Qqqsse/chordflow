@@ -132,7 +132,7 @@ describe('curated library', () => {
   // What the recognizer can write (services/ai-worker chords.py), on every root.
   const ROOTS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
   it.each<[string, number]>([
-    ...['', 'm', '7', 'maj7', 'm7', 'm7b5', 'sus4'].map((q): [string, number] => [q, 0]),
+    ...['', 'm', '7', 'maj7', 'm7', 'm7b5', 'sus4', 'add9'].map((q): [string, number] => [q, 0]),
     ...[4, 7, 10].map((bass): [string, number] => ['', bass]),
     ...[3, 7, 10].map((bass): [string, number] => ['m', bass]),
   ])('"%s" with the bass %i semitones up has a fingering on every root', (quality, bass) => {

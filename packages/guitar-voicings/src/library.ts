@@ -103,6 +103,9 @@ export const CURATED: readonly CuratedEntry[] = [
   { chord: 'Esus4', frets: '022200', fingers: '-234--', label: '開放' },
   { chord: 'Gsus4', frets: '330013', fingers: '23--14', label: '開放' },
   { chord: 'Cadd9', frets: 'x32033', fingers: '-21-34', label: '開放' },
+  { chord: 'Dadd9', frets: 'x54230', fingers: '-4312-', label: '開放' },
+  { chord: 'Eadd9', frets: '022102', fingers: '-231-4', label: '開放' },
+  { chord: 'Aadd9', frets: 'x02420', fingers: '--142-', label: '開放' },
   { chord: 'Gadd9', frets: '320203', fingers: '21-3-4', label: '開放' },
   { chord: 'D7sus4', frets: 'xx0213', fingers: '---213', label: '開放' },
   { chord: 'A7sus4', frets: 'x02030', fingers: '--2-3-', label: '開放' },
@@ -188,6 +191,18 @@ const TEMPLATES: readonly Template[] = [
   { name: 'A-shape sus2', offsets: [-1, 0, 2, 2, 0, 0], fingers: '-13411', barre: [1, 5] },
   { name: 'A-shape sus4', offsets: [-1, 0, 2, 2, 3, 0], fingers: '-12341', barre: [1, 5] },
   { name: 'A-shape m7b5', offsets: [-1, 0, 1, 0, 1, -1], fingers: '-1213-', barre: [1, 3] },
+  {
+    name: 'add9, root on the D string',
+    offsets: [-1, -1, 2, 1, 0, 2],
+    fingers: '--3214',
+    barre: null,
+  },
+  {
+    name: 'add9, root on the A string',
+    offsets: [-1, 3, 2, 0, 3, 3],
+    fingers: '-32144',
+    barre: null,
+  },
   // Slash chords; some need no barre.
   {
     name: 'major over its third, A string',
