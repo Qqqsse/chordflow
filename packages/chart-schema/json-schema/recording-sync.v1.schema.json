@@ -199,6 +199,30 @@
         "additionalProperties": false
       }
     },
+    "vocalActivity": {
+      "type": "object",
+      "properties": {
+        "stepMs": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 1000
+        },
+        "levels": {
+          "maxItems": 20000,
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        }
+      },
+      "required": [
+        "stepMs",
+        "levels"
+      ],
+      "additionalProperties": false
+    },
     "unaligned": {
       "type": "object",
       "properties": {

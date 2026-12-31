@@ -8,6 +8,7 @@ import type {
   SourceReference,
   Work,
 } from '@chordflow/chart-schema';
+import type { Principal } from '../access';
 
 /**
  * Read-side catalog port. Implemented by the in-memory demo adapter now and
@@ -42,10 +43,13 @@ export interface CatalogRepository {
   /**
    * Works whose normalized title, aliases or artist names contain the
    * normalized query (adapters may add fuzzy matches after exact ones).
-   * Ordered by match position, then title, then id.
+   * Ordered by match position, then title, then id. Works without an
+   * arrangement the reader may see (`canViewArrangement`) are left out here, so
+   * that neither results nor paging tell others about them; admins see all.
    */
   searchWorks(
     normalizedQuery: string,
+    reader: Principal,
     page: { limit: number; offset: number },
   ): Promise<{
     works: Work[];

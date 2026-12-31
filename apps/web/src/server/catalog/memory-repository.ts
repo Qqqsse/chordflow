@@ -13,6 +13,7 @@ import {
   type RecordingSync,
   type ValidationIssue,
 } from '@chordflow/chart-schema';
+import { canViewArrangement, isAdmin } from '../access';
 import type { CatalogRepository } from './repository';
 import { buildWorkSearchText } from './search-text';
 
@@ -234,8 +235,14 @@ export function createMemoryCatalog(
       Promise.resolve(
         copy([...recordings.values()].filter((r) => r.sourceReferenceIds.includes(sourceId))),
       ),
-    searchWorks: (query, page) => {
+    searchWorks: (query, reader, page) => {
+      const visible = new Set(
+        [...arrangements.values()]
+          .filter((a) => canViewArrangement(reader, a))
+          .map((a) => a.workId),
+      );
       const matches = [...works.values()]
+        .filter((work) => isAdmin(reader) || visible.has(work.id))
         .map((work) => ({ work, at: (workSearchText.get(work.id) ?? '').indexOf(query) }))
         .filter((m) => query !== '' && m.at >= 0)
         .sort(

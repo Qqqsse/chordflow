@@ -13,6 +13,9 @@ describe('Content-Security-Policy', () => {
     expect(csp.get('object-src')).toEqual(["'none'"]);
     expect(csp.get('form-action')).toEqual(["'self'"]);
     expect(csp.get('base-uri')).toEqual(["'self'"]);
+    // Only the official player may be framed; it can run nothing in this origin.
+    expect(csp.get('frame-src')).toEqual(['https://www.youtube-nocookie.com']);
+    csp.delete('frame-src');
     for (const values of csp.values()) {
       expect(values.some((v) => v.startsWith('http') || v === '*')).toBe(false);
     }

@@ -51,6 +51,9 @@ export const audioUploads = pgTable(
     sha256: text('sha256').notNull(),
     /** Relative to AUDIO_UPLOAD_DIR: `uploads/<source id>/<sha256>.<format>`. Never served. */
     storagePath: text('storage_path').notNull(),
+    /** Personal-mode imports (ADR-004): the platform and its video id; both null for uploads. */
+    importProvider: text('import_provider'),
+    importSourceId: text('import_source_id'),
     status: text('status').notNull().default('active'),
     declarationId: bigint('declaration_id', { mode: 'number' })
       .notNull()
@@ -64,6 +67,10 @@ export const audioUploads = pgTable(
     index('audio_uploads_status').on(t.status),
     check('audio_uploads_format', inList('format', AUDIO_FORMATS)),
     check('audio_uploads_status', inList('status', AUDIO_UPLOAD_STATUSES)),
+    check(
+      'audio_uploads_import',
+      sql`(${t.importProvider} is null and ${t.importSourceId} is null) or (${t.importProvider} is not null and ${t.importSourceId} is not null and ${t.importProvider} = 'youtube' and ${t.importSourceId} ~ '^[A-Za-z0-9_-]{11}$')`,
+    ),
     check('audio_uploads_size', sql`${t.sizeBytes} > 0`),
     check('audio_uploads_sha256', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
     check('audio_uploads_ended', sql`(${t.status} = 'active') = (${t.endedAt} is null)`),

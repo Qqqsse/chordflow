@@ -1,16 +1,14 @@
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { OpaqueIdSchema } from '@chordflow/chart-schema';
 import { ChartEditor } from '@/components/editor/chart-editor';
-import { getSessionUser } from '@/server/auth/principal';
+import { requirePageUser } from '@/server/auth/page-access';
 
 export const metadata: Metadata = { title: '編輯和弦譜' };
 export const dynamic = 'force-dynamic';
 
 export default async function EditPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await getSessionUser(await headers());
-  if (user === null) redirect('/login');
+  const user = await requirePageUser();
   if (user.role !== 'admin') return <p role="alert">只有管理員可以編輯和弦譜。</p>;
   const { id } = await params;
   if (!OpaqueIdSchema.safeParse(id).success) notFound();

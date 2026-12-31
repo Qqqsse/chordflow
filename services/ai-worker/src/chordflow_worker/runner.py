@@ -30,7 +30,13 @@ from .contracts import (
     WorkerHeartbeatRequest,
     contract_major,
 )
-from .pipeline import JobFailure, PipelineConfig, run_mock_pipeline
+from .pipeline import (
+    JobFailure,
+    PipelineConfig,
+    PipelineResult,
+    ProgressCallback,
+    run_mock_pipeline,
+)
 
 log = logging.getLogger("chordflow_worker")
 
@@ -39,6 +45,21 @@ Outcome = Literal["completed", "failed", "lease_lost", "rejected"]
 
 def _log(event: str, **fields: object) -> None:
     log.info(json.dumps({"event": event, **fields}, ensure_ascii=False))
+
+
+def run_pipeline(
+    job: ClaimedJob, store: LocalArtifactStore, config: PipelineConfig, on_stage: ProgressCallback
+) -> PipelineResult:
+    """Runs the processor the job asks for; numpy is only needed for `baseline`."""
+    if job.options.processor == "mock":
+        return run_mock_pipeline(job, store, config, on_stage)
+    try:
+        from .baseline_pipeline import run_baseline_pipeline
+    except ImportError:
+        raise JobFailure(
+            "MODEL_UNAVAILABLE", "這個 worker 沒有安裝音訊分析套件（extra `audio`）", retryable=False
+        ) from None
+    return run_baseline_pipeline(job, store, config, on_stage)
 
 
 class Worker:
@@ -99,7 +120,7 @@ class Worker:
                 self.sleep(self.settings.stage_delay_seconds)
 
         try:
-            result = run_mock_pipeline(
+            result = run_pipeline(
                 job,
                 self.store,
                 PipelineConfig(

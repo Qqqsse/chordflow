@@ -3,6 +3,7 @@ import { rm, stat } from 'node:fs/promises';
 import {
   AUDIO_FORMATS,
   type AudioFormat,
+  type AudioImportOrigin,
   type AudioUpload,
   type AudioUploadListData,
   type AudioUploadPolicy,
@@ -12,9 +13,10 @@ import {
 import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import { ApiProblem } from '@/lib/api/handler';
 import {
+  CURRENT_IMPORT_DECLARATION,
   CURRENT_UPLOAD_DECLARATION,
+  IMPORT_DECLARATIONS,
   UPLOAD_DECLARATIONS,
-  type UploadDeclarationVersion,
 } from '@/lib/rights-declaration';
 import { authUsers } from '../db/auth-schema';
 import type { Database } from '../db/client';
@@ -65,8 +67,9 @@ const ORPHAN_GRACE_MS = 10 * 60_000;
 const STALE_PART_MS = 60 * 60_000;
 
 const newId = (prefix: 'upl' | 'src') => `${prefix}_${randomUUID().replaceAll('-', '')}`;
-const declarationSha256 = (version: UploadDeclarationVersion) =>
-  createHash('sha256').update(UPLOAD_DECLARATIONS[version], 'utf8').digest('hex');
+const DECLARATION_TEXTS = { ...UPLOAD_DECLARATIONS, ...IMPORT_DECLARATIONS };
+const declarationSha256 = (version: keyof typeof DECLARATION_TEXTS) =>
+  createHash('sha256').update(DECLARATION_TEXTS[version], 'utf8').digest('hex');
 const jobSourceId = sql<
   string | null
 >`${generationJobs.request} -> 'input' ->> 'sourceReferenceId'`;
@@ -151,7 +154,17 @@ export async function getUploadPolicy(
     retentionDays: config.retentionDays,
     declarationVersion: CURRENT_UPLOAD_DECLARATION,
     formats: [...AUDIO_FORMATS],
+    urlImport:
+      config.urlImporter !== null && user.role === 'admin' && reason === null
+        ? { declarationVersion: CURRENT_IMPORT_DECLARATION }
+        : null,
   };
+}
+
+function toImportOrigin(upload: UploadRow): AudioImportOrigin | null {
+  return upload.importProvider === 'youtube' && upload.importSourceId !== null
+    ? { provider: 'youtube', videoId: upload.importSourceId }
+    : null;
 }
 
 async function selectViews(
@@ -191,6 +204,7 @@ async function selectViews(
       sha256: upload.sha256,
       status: upload.status as AudioUploadStatus,
       declarationVersion,
+      importedFrom: toImportOrigin(upload),
       owner: { id: upload.ownerUserId, name: ownerName },
       uploadedAt: upload.createdAt.toISOString(),
       expiresAt: expiresAt?.toISOString() ?? null,
@@ -238,6 +252,8 @@ export interface UploadInput {
   title: string;
   artist: string | null;
   declarationVersion: string;
+  /** Personal-mode import (ADR-004): where the audio came from and the digest it must have. */
+  imported?: { origin: AudioImportOrigin; sha256: string };
 }
 
 /** The store directory, when this user may upload now; checked before any body is read. */
@@ -258,6 +274,16 @@ export async function requireUploadStore(
   return config.storageDir;
 }
 
+export function assertCurrentDeclaration(agreed: string, current: string): void {
+  if (agreed === current) return;
+  throw new ApiProblem(
+    422,
+    'VALIDATION_FAILED',
+    'The rights declaration has changed; read the current text and agree again',
+    { declarationVersion: current },
+  );
+}
+
 /** Stores a new upload: the file, its `user_upload` source and the declaration, atomically. */
 export async function createUpload(
   db: Database,
@@ -266,14 +292,10 @@ export async function createUpload(
   input: UploadInput,
 ): Promise<AudioUpload> {
   const storeDir = await requireUploadStore(db, user, config);
-  if (input.declarationVersion !== CURRENT_UPLOAD_DECLARATION) {
-    throw new ApiProblem(
-      422,
-      'VALIDATION_FAILED',
-      'The rights declaration has changed; read the current text and agree again',
-      { declarationVersion: CURRENT_UPLOAD_DECLARATION },
-    );
-  }
+  const imported = input.imported ?? null;
+  const declaredVersion =
+    imported === null ? CURRENT_UPLOAD_DECLARATION : CURRENT_IMPORT_DECLARATION;
+  assertCurrentDeclaration(input.declarationVersion, declaredVersion);
   const staged = await stageUpload(storeDir, input.body, config.maxBytes).catch(
     (error: unknown) => {
       if (error instanceof UploadTooLargeError) {
@@ -285,6 +307,9 @@ export async function createUpload(
     },
   );
   try {
+    if (imported !== null && staged.sha256 !== imported.sha256) {
+      throw new ApiProblem(502, 'IMPORT_FAILED', 'The imported audio arrived damaged');
+    }
     const format = sniffAudioFormat(staged.head);
     if (format === null) {
       throw new ApiProblem(415, 'UNSUPPORTED_AUDIO_FORMAT', 'Unsupported audio format', {
@@ -321,8 +346,8 @@ export async function createUpload(
         .values({
           userId: user.userId,
           sourceId,
-          version: CURRENT_UPLOAD_DECLARATION,
-          textSha256: declarationSha256(CURRENT_UPLOAD_DECLARATION),
+          version: declaredVersion,
+          textSha256: declarationSha256(declaredVersion),
         })
         .returning({ id: audioRightsDeclarations.id });
       if (declaration === undefined) throw new Error('declaration insert returned no row');
@@ -336,6 +361,8 @@ export async function createUpload(
         sizeBytes: staged.sizeBytes,
         sha256: staged.sha256,
         storagePath,
+        importProvider: imported?.origin.provider ?? null,
+        importSourceId: imported?.origin.videoId ?? null,
         declarationId: declaration.id,
       });
       // Last, so a rejected upload leaves no file; if the commit itself fails the
@@ -359,6 +386,15 @@ export async function canAnalyzeUpload(
     .from(audioUploads)
     .where(and(eq(audioUploads.sourceId, sourceId), eq(audioUploads.status, 'active')));
   return row !== undefined && (user.role === 'admin' || row.owner === user.userId);
+}
+
+/** Whether a source came from a personal-mode import; charts made from it stay private. */
+export async function isPersonalImport(db: Database, sourceId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ provider: audioUploads.importProvider })
+    .from(audioUploads)
+    .where(eq(audioUploads.sourceId, sourceId));
+  return row !== undefined && row.provider !== null;
 }
 
 export interface UploadAudio {

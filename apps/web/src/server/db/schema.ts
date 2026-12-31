@@ -198,6 +198,8 @@ export const arrangements = pgTable(
     rightsAudio: text('rights_audio').notNull().default('unknown'),
     rightsAttribution: text('rights_attribution'),
     rightsNotes: text('rights_notes'),
+    /** Made from a personal-mode import (ADR-004): can never leave `private`. */
+    personalOnly: boolean('personal_only').notNull().default(false),
     ...timestamps,
   },
   (t) => [
@@ -206,6 +208,7 @@ export const arrangements = pgTable(
       'arrangements_variant',
       inList('variant', ['original', 'simplified', 'capo_friendly', 'other']),
     ),
+    check('arrangements_personal_only', sql`not ${t.personalOnly} or ${t.visibility} = 'private'`),
     check('arrangements_visibility', inList('visibility', ['private', 'shared', 'public'])),
     check('arrangements_rights_lyrics', inList('rights_lyrics', RIGHTS)),
     check('arrangements_rights_chart', inList('rights_chart', RIGHTS)),

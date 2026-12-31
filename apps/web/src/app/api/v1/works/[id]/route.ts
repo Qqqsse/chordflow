@@ -11,7 +11,9 @@ export const GET = apiRoute(
   async (request: Request, { params }: { params: Promise<{ id: string }> }, requestId) => {
     const repo = getCatalog();
     const work = await repo.getWork(requireId((await params).id, 'WORK_NOT_FOUND'));
-    if (work === null) throw new ApiProblem(404, 'WORK_NOT_FOUND', 'Work was not found');
-    return ok(await workHit(repo, await getPrincipal(request), work), requestId);
+    const hit = work === null ? null : await workHit(repo, await getPrincipal(request), work);
+    // Hidden and missing look identical.
+    if (hit === null) throw new ApiProblem(404, 'WORK_NOT_FOUND', 'Work was not found');
+    return ok(hit, requestId);
   },
 );

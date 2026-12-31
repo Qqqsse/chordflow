@@ -1,6 +1,7 @@
 import { parseChordOrThrow } from '@chordflow/music-theory';
 import { describe, expect, it } from 'vitest';
 import fullZh from '../../../fixtures/charts/demo-full-zh.chart.json';
+import { baseFretFor } from './diagram';
 import { CURATED, getVoicingById, voicingLibrary } from './library';
 import { difficultyOf, findVoicings, recommendVoicings, resolveVoicing } from './recommend';
 import { midiOf, STANDARD_TUNING, type Tuning } from './tuning';
@@ -126,6 +127,46 @@ describe('curated library', () => {
   it('has unique ids', () => {
     const ids = voicingLibrary().map((v) => v.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  // What the recognizer can write (services/ai-worker chords.py), on every root.
+  const ROOTS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  it.each<[string, number]>([
+    ...['', 'm', '7', 'maj7', 'm7', 'm7b5', 'sus4', 'add9'].map((q): [string, number] => [q, 0]),
+    ...[4, 7, 10].map((bass): [string, number] => ['', bass]),
+    ...[3, 7, 10].map((bass): [string, number] => ['m', bass]),
+  ])('"%s" with the bass %i semitones up has a fingering on every root', (quality, bass) => {
+    ROOTS.forEach((root, i) => {
+      const slash = bass === 0 ? '' : `/${ROOTS[(i + bass) % 12] ?? ''}`;
+      const symbol = `${root}${quality}${slash}`;
+      const top = recommendVoicings(parseChordOrThrow(symbol)).ranked[0];
+      expect(top?.check.valid, symbol).toBe(true);
+      // Slash chords have a usual shape below the 9th fret; so should the first suggestion.
+      const lowest = top?.voicing.frets.filter((f) => f > 0).sort((a, b) => a - b)[0] ?? 0;
+      if (bass !== 0) expect(lowest, symbol).toBeLessThan(9);
+    });
+  });
+
+  it.each([
+    ['D/C', 'x30232'],
+    ['G/D', 'xx0003'],
+    ['Em/D', 'xx0000'],
+    ['Bm/D', 'xx0432'],
+    ['Bm/F#', '224432'],
+    ['Cm/G', '335543'],
+    ['A/C#', 'x4222x'],
+    ['Am/E', '002210'],
+    ['F#maj7', '2x332x'],
+  ])('suggests the usual shape for %s first', (symbol, token) => {
+    expect(recommendVoicings(parseChordOrThrow(symbol)).ranked[0]?.voicing.id).toBe(`v_${token}`);
+  });
+
+  it('every shape fits the four frets a diagram shows', () => {
+    for (const v of voicingLibrary()) {
+      const fretted = v.frets.filter((f) => f > 0);
+      if (fretted.length === 0) continue;
+      expect(Math.max(...fretted) - baseFretFor(v), v.id).toBeLessThan(4);
+    }
   });
 
   it('covers every chord in the demo fixtures except deliberately unsupported ones', () => {

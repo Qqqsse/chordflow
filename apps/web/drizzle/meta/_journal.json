@@ -57,6 +57,13 @@
       "when": 1793608816341,
       "tag": "0007_audio_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797671301551,
+      "tag": "0008_url_imports",
+      "breakpoints": true
     }
   ]
 }

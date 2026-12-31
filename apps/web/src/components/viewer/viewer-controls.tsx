@@ -82,27 +82,6 @@ export function ViewerControls({
       className="flex flex-col gap-3 rounded-lg border border-border p-3"
       data-testid="viewer-controls"
     >
-      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-live="polite">
-        <div className="flex gap-1">
-          <dt className="text-ink-muted">原調</dt>
-          <dd className="font-medium" data-testid="key-concert">
-            {display.keys.concert ?? '未知'}
-          </dd>
-        </div>
-        <div className="flex gap-1">
-          <dt className="text-ink-muted">實際發聲</dt>
-          <dd className="font-medium" data-testid="key-sounding">
-            {display.keys.sounding ?? '—'}
-          </dd>
-        </div>
-        <div className="flex gap-1">
-          <dt className="text-ink-muted">按法調</dt>
-          <dd className="font-medium" data-testid="key-shape">
-            {display.keys.shape ?? '—'}
-          </dd>
-        </div>
-      </dl>
-
       <div className="flex flex-wrap gap-x-6 gap-y-3">
         <Group label="移調">
           <button
@@ -164,9 +143,6 @@ export function ViewerControls({
             ))}
           </select>
         </Group>
-      </div>
-
-      <div className="flex flex-wrap gap-x-6 gap-y-3">
         <Segmented
           label="記譜"
           value={numberingAvailable ? state.notation : 'letters'}

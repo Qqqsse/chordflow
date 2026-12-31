@@ -224,3 +224,16 @@ describe('transposition properties', () => {
     );
   });
 });
+
+describe('notes the source key cannot name', () => {
+  it.each([
+    ['Fm7b5', 'B', -4, 'C#m7b5'],
+    ['C#/F', 'B', -4, 'A/C#'],
+    ['Cm7b5', 'F#', -2, 'A#m7b5'],
+    ['Gm7b5', 'Db', -1, 'F#m7b5'],
+    ['Bb', 'C', 2, 'C'],
+  ])('%s in %s by %i becomes %s', (symbol, key, semitones, expected) => {
+    const moved = transposeChord(parseChordOrThrow(symbol), semitones, { key: parseKey(key) });
+    expect(formatChord(moved)).toBe(expected);
+  });
+});

@@ -1,4 +1,9 @@
-import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+import type { PgDatabase } from 'drizzle-orm/pg-core';
+import {
+  drizzle,
+  type PostgresJsDatabase,
+  type PostgresJsQueryResultHKT,
+} from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as authSchema from './auth-schema';
 import * as jobsSchema from './jobs-schema';
@@ -7,10 +12,14 @@ import * as uploadsSchema from './uploads-schema';
 
 const schema = { ...catalogSchema, ...authSchema, ...jobsSchema, ...uploadsSchema };
 
-export type Database = PostgresJsDatabase<typeof schema>;
+/** The connection or an open transaction: the class both extend. */
+export type Database = PgDatabase<PostgresJsQueryResultHKT, typeof schema>;
+
+/** The pooled connection itself, never a transaction. */
+export type DatabaseConnection = PostgresJsDatabase<typeof schema>;
 
 export interface DatabaseHandle {
-  db: Database;
+  db: DatabaseConnection;
   close: () => Promise<void>;
 }
 

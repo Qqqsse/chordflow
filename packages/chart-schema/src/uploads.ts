@@ -19,6 +19,10 @@ export type AudioUploadStatus = z.infer<typeof AudioUploadStatusSchema>;
 
 /** Identifies the exact declaration text the uploader agreed to. */
 export const RightsDeclarationVersionSchema = z.string().regex(/^audio-upload-v[1-9][0-9]*$/);
+/** Declaration for personal-mode imports (ADR-004, docs/personal-url-import.md). */
+export const ImportDeclarationVersionSchema = z
+  .string()
+  .regex(/^personal-url-import-v[1-9][0-9]*$/);
 
 /** Form fields sent with the file (multipart/form-data `POST /audio-uploads`). */
 export const AudioUploadMetadataSchema = z.strictObject({
@@ -30,6 +34,25 @@ export const AudioUploadMetadataSchema = z.strictObject({
 });
 export type AudioUploadMetadata = z.infer<typeof AudioUploadMetadataSchema>;
 
+/**
+ * `POST /audio-imports` (ADR-004 personal mode, administrators only, off by default). The
+ * server never fetches the URL itself: it hands it to the owner's private importer service.
+ */
+export const AudioImportRequestSchema = z.strictObject({
+  /** One YouTube video; playlists, channels and other sites are refused. */
+  url: z.string().trim().min(1).max(2048),
+  declarationVersion: ImportDeclarationVersionSchema,
+  declarationAccepted: z.literal(true),
+});
+export type AudioImportRequest = z.infer<typeof AudioImportRequestSchema>;
+
+/** Where personally imported audio came from, for the official embedded player. */
+export const AudioImportOriginSchema = z.strictObject({
+  provider: z.literal('youtube'),
+  videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+});
+export type AudioImportOrigin = z.infer<typeof AudioImportOriginSchema>;
+
 export const AudioUploadSchema = z.strictObject({
   id: OpaqueIdSchema,
   /** `user_upload` source for `source_reference` generation jobs. */
@@ -40,7 +63,9 @@ export const AudioUploadSchema = z.strictObject({
   sizeBytes: z.int().min(1),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   status: AudioUploadStatusSchema,
-  declarationVersion: RightsDeclarationVersionSchema,
+  declarationVersion: z.union([RightsDeclarationVersionSchema, ImportDeclarationVersionSchema]),
+  /** Set for personal-mode imports; drafts made from them can only ever be private. */
+  importedFrom: AudioImportOriginSchema.nullable(),
   owner: z.strictObject({ id: OpaqueIdSchema, name: z.string() }),
   uploadedAt: UtcTimestampSchema,
   /** Scheduled deletion; `null` while a job still needs the audio, or once it has ended. */
@@ -67,6 +92,8 @@ export const AudioUploadPolicySchema = z.strictObject({
   retentionDays: z.int().min(1),
   declarationVersion: RightsDeclarationVersionSchema,
   formats: z.array(AudioFormatSchema),
+  /** Personal-mode import, or `null` when it is off or not open to the caller. */
+  urlImport: z.strictObject({ declarationVersion: ImportDeclarationVersionSchema }).nullable(),
 });
 export type AudioUploadPolicy = z.infer<typeof AudioUploadPolicySchema>;
 

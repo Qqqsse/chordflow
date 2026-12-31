@@ -1,8 +1,9 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DatabaseHandle } from '../db/client';
-import { authAccounts, invitations } from '../db/auth-schema';
+import { authAccounts, authUsers, invitations } from '../db/auth-schema';
 import { DEFAULT_SIGN_IN_PER_MINUTE, createAuth, type Auth } from './auth';
+import { LOCAL_OWNER_ID, ensureLocalOwner } from './local-owner';
 import { AccountError, acceptInvitation, bootstrapAdmin, createInvitation } from './invitations';
 
 const ADMIN = { email: 'Admin@Example.org', name: '管理員', password: 'admin-password-123' };
@@ -42,7 +43,22 @@ export function authIntegrationSuite(getHandle: () => DatabaseHandle): void {
         secret: 'test-secret-'.padEnd(40, 'x'),
         signInPerMinute: DEFAULT_SIGN_IN_PER_MINUTE,
       });
-      adminId = (await bootstrapAdmin(handle.db, auth, ADMIN)).userId;
+      // The installation starts without sign-in (ADR-005) and is given a password below.
+      adminId = (await ensureLocalOwner(handle.db)).id;
+      await bootstrapAdmin(handle.db, auth, ADMIN);
+    });
+
+    it('a local owner is created once and keeps their account when sign-in is switched on', async () => {
+      expect(adminId).toBe(LOCAL_OWNER_ID);
+      expect(await ensureLocalOwner(handle.db)).toEqual({
+        id: LOCAL_OWNER_ID,
+        name: ADMIN.name,
+        email: 'admin@example.org',
+        role: 'admin',
+      });
+      expect(
+        await handle.db.select().from(authUsers).where(eq(authUsers.role, 'admin')),
+      ).toHaveLength(1);
     });
 
     it('bootstraps exactly one administrator with an Argon2id credential', async () => {

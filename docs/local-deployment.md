@@ -8,7 +8,7 @@ chordflow 先在擁有者自己的機器上私人運作。基本 stack 只用 CP
 | -------- | ------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------- |
 | `db`     | `postgres:17-alpine`            | 只在內部網路                       | 持久化 named volume `db-data`                                                         |
 | `web`    | `apps/web/Dockerfile`           | 主機 `127.0.0.1:${WEB_PORT:-3000}` | Next.js standalone、非 root、healthcheck；上傳的音訊存在 named volume `audio-uploads` |
-| `worker` | `services/ai-worker/Dockerfile` | 無                                 | profile `worker`；CPU mock 處理流程                                                   |
+| `worker` | `services/ai-worker/Dockerfile` | 無                                 | profile `worker`；`mock` 或 `baseline`                                                |
 
 規劃中的疊加設定：`deploy/compose.gpu-nvidia.yaml`（M8，獨立且鎖定版本的 CUDA 映像），以及未來的 ROCm profile。
 在能於擁有者硬體上驗證之前，刻意不提供。
@@ -36,6 +36,8 @@ docker compose --profile tools run --rm migrate                    # 套用 apps
 docker compose --profile tools run --rm migrate pnpm db:seed-demo  # （選用）載入合成示範曲庫
 docker compose up -d web
 ```
+
+以下帳號步驟只適用於需要登入的安裝；擁有者自用的個人模式不需要（見下方「個人模式」）。
 
 第一位管理員只能用本機 CLI 建立一次（之後的管理員與會員都透過邀請）。密碼不要寫進指令列歷史：
 
@@ -66,6 +68,14 @@ docker compose --profile worker up -d worker
 
 之後在 `/admin/generate` 送出歌詞即可看到任務被處理。worker 產出的 artifacts 存在 named volume
 `worker-artifacts`。沒有 worker 時任務會安全地排隊，畫面顯示「等待 worker」。詳見 `docs/generation-jobs.md`。
+
+`WORKER_PROCESSOR_MODE=baseline` 改為從授權的 WAV 音訊辨識和弦（`docs/chord-recognition.md`）。一個 worker 只處理一種任務。
+
+### 個人模式（擁有者自用）
+
+擁有者的私有 repo 有一鍵啟動腳本與 Compose 疊加檔，會一起啟動匯入器與 `baseline` worker，見
+`docs/personal-url-import.md`。啟動後一樣開 `http://localhost:3000`，不需要登入，
+畫面也不會出現登入與邀請（ADR-005）；**要讓其他裝置連線前，先設 `LOCAL_OWNER_MODE=false`**，登入功能就會恢復。
 
 ## 主機說明
 

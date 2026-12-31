@@ -91,7 +91,12 @@ export function transposeChord(
   if (!Number.isInteger(semitones)) throw new RangeError('semitones must be an integer');
   if (options.key) {
     const target = transposeKey(options.key, semitones);
-    return transposeChordByInterval(chord, target.interval, target.key);
+    const moved = transposeChordByInterval(chord, target.interval, target.key);
+    // Some notes have no usable name in a key (♯4 of B would be E♯, so F is written).
+    // Such a stopgap says nothing about the note: spell it afresh in the target key.
+    const known = keySpellingMap(options.key).has(pitchClass(chord.root));
+    const spelled = known ? undefined : keySpellingMap(target.key).get(pitchClass(moved.root));
+    return spelled === undefined ? moved : { ...moved, root: spelled };
   }
   const n = mod12(semitones);
   const fixed = DEFAULT_INTERVALS[n];

@@ -97,7 +97,7 @@ export function readNote(input: string): { pitch: SpelledPitch; length: number }
 
 export function parseNote(input: string): SpelledPitch | null {
   const read = readNote(input);
-  return read !== null && read.length === input.length ? read.pitch : null;
+  return read?.length === input.length ? read.pitch : null;
 }
 
 export function formatAccidental(accidental: number, style: AccidentalStyle = 'ascii'): string {
