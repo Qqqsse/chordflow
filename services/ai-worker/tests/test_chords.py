@@ -93,11 +93,25 @@ def test_no_bass_line_no_slash_chord() -> None:
         "Cmaj7 Em7 Fmaj7 G",
         "Am F#m7b5 Dm7 E7",
         "C Fmaj7 Gsus4 G",
+        "C Fadd9 G Am",
     ],
 )
 def test_sevenths_and_suspensions(chords: str) -> None:
     signal, reference = synth_progression([(c, 2.0) for c in chords.split()] * 3, snr_db=20)
     assert overlap_accuracy(reference, recognize(signal, RATE)) >= 0.9
+
+
+def test_a_passing_ninth_over_the_tonic_is_taken_for_melody() -> None:
+    bars = ([36, 60, 64, 67], [41, 60, 65, 69], [43, 62, 67, 71], [36, 60, 64, 67])
+    beats = [tones([*bar, top], 0.5) for bar in bars * 3 for top in (74, 72, 74, 72)]
+    assert "Cadd9" not in {s.label for s in recognize(np.concatenate(beats), RATE)}
+
+
+def test_a_seventh_over_its_third_is_not_half_diminished() -> None:
+    # G, A7/C#, C, D in G: the A7 has its G, but no B.
+    bars = ([43, 62, 67, 71], [37, 64, 67, 69], [36, 60, 64, 67], [38, 62, 66, 69])
+    signal = np.concatenate([tones(bar, 0.5) for bar in bars * 3 for _ in range(4)])
+    assert {s.label for s in recognize(signal, RATE)} == {"G", "A/C#", "C", "D"}
 
 
 def test_a_passing_melody_note_does_not_make_a_seventh() -> None:

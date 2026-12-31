@@ -12,8 +12,8 @@ without learned weights. Following the published chord-recognition literature:
    together: chords prefer to change on the first beat of a bar and to belong to
    the key (borrowed chords allowed), and a bar may be cut short or prolonged.
 
-Known chords: major, minor, 7, maj7, m7, m7b5, sus4, and major or minor over
-their third, fifth or minor seventh. Richer chords cost a little, so that a
+Known chords: major, minor, 7, maj7, m7, m7b5, sus4, add9, and major or minor
+over their third, fifth or minor seventh. Richer chords cost a little, so that a
 melody note does not turn every triad into one.
 
 It reports chords, beats, key, metre and tempo as estimates; no confidence.
@@ -53,11 +53,12 @@ class RecognizerConfig:
     #: What the evidence for a richer chord or another bass note must exceed.
     seventh_cost: float = 0.05
     dominant_cost: float = 0.1
-    half_diminished_cost: float = 0.1
+    half_diminished_cost: float = 0.25
     suspended_cost: float = 0.2
+    added_ninth_cost: float = 0.08
     third_bass_cost: float = 0.1
     other_bass_cost: float = 0.15
-    #: How much a seventh weighs in a chord whose other notes weigh 1.
+    #: How much a seventh (or ninth) weighs in a chord whose other notes weigh 1.
     seventh_share: float = 0.8
     #: Cost of changing chord on the downbeat, on the middle beat of 4/4, and elsewhere.
     change_downbeat: float = 0.2
@@ -260,7 +261,8 @@ class Quality:
         return 3 in self.intervals
 
     @property
-    def seventh(self) -> int | None:
+    def added(self) -> int | None:
+        """The seventh or ninth on top of the triad."""
         return self.intervals[3] if len(self.intervals) > 3 else None
 
 
@@ -272,6 +274,9 @@ _QUALITIES = (
     Quality("m7", (0, 3, 7, 10)),
     Quality("m7b5", (0, 3, 6, 10)),
     Quality("sus4", (0, 5, 7)),
+    Quality("add9", (0, 4, 7, 2)),
+    # A seventh over its third (A7/C#) is written as the plain triad over its third.
+    Quality("", (0, 4, 7, 10), (4,)),
 )
 
 
@@ -301,6 +306,7 @@ def _chord_cost(chord: Chord, config: RecognizerConfig) -> float:
         "m7": config.seventh_cost,
         "m7b5": config.half_diminished_cost,
         "sus4": config.suspended_cost,
+        "add9": config.added_ninth_cost,
     }.get(chord.quality.suffix, 0.0)
     if not chord.inverted:
         return cost
@@ -341,8 +347,12 @@ def _key_bonus(tonic: int, config: RecognizerConfig) -> Array:
             return _HALF_DIMINISHED.get(step, 0.0)
         if quality.suffix == "sus4":
             return float({(step + i) % 12 for i in quality.intervals} <= _MAJOR_SCALE)
+        if quality.suffix == "add9":
+            # On the fourth degree the ninth is the fifth of the key and rings on;
+            # elsewhere it is more often a melody note passing by.
+            return float(step == 5)
         if (step, quality.minor) in _DIATONIC:
-            own = quality.seventh is None or (step + quality.seventh) % 12 in _MAJOR_SCALE
+            own = quality.added is None or (step + quality.added) % 12 in _MAJOR_SCALE
             return 1.0 if own else config.foreign_seventh
         return config.borrowed if (step, quality.minor) in _BORROWED else 0.0
 
